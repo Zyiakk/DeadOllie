@@ -2,7 +2,7 @@
 
 A map for *The Killing Antidote*: a decayed skatepark with a parking lot, a street and a snack bar roof as street spots,
 made for riding a scooter. Use it with the scooter mod [JodisScoot](https://www.nexusmods.com/thekillingantidote/mods/1192).
-**There are no zombies on this map.**
+**There are no zombies on this map.** Also on [Nexus Mods](https://www.nexusmods.com/thekillingantidote/mods/1209).
 
 ![Loop, full pipe and plywood ramps in the morning sun](versions/0.1.0/screenshots/01-loop-full-pipe-and-ramps.jpg)
 
@@ -31,8 +31,9 @@ The sky runs through the day; at dusk the floodlights, street lamps and the snac
 
 ## Install
 
-Download the archive of a release (`DeadOllie-<version>.7z`, open it with 7-Zip) and copy `DeadOllie.pak` to `TheKillingAntidote/Mods/`. Start the map
-from the game's map selection ("Dead Ollie"). With AltMapsUI (separate mod) the start time can be chosen. Details:
+Download the archive of a release (`DeadOllie-<version>.7z`) from [Nexus Mods](https://www.nexusmods.com/thekillingantidote/mods/1209)
+or from the [GitHub releases](https://github.com/Zyiakk/DeadOllie/releases), open it with 7-Zip and copy `DeadOllie.pak` to `TheKillingAntidote/Mods/`. Start the map
+from the game's map selection ("Dead Ollie"). With [AltMapsUI](https://github.com/Zyiakk/AltMapsUI) (separate mod) the start time can be chosen. Details:
 `versions/<version>/README.md`.
 
 ## License
