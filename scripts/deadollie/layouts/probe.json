@@ -1,0 +1,14 @@
+{
+  "start": {"x": 0.0, "y": 0.0, "z": 1.0, "yaw": 0.0},
+  "bounds_half_m": 100.0,
+  "pieces": [
+    {"id": "Ground", "kind": "ground", "x": 0.0, "y": 0.0, "p": {"size": 200.0, "thick": 0.5}},
+    {"id": "BankR2", "kind": "bank", "x": 20.0, "y": -36.0, "p": {"h": 2.0, "r": 2.0, "width": 6.0, "deck": 4.0}},
+    {"id": "BankR4", "kind": "bank", "x": 20.0, "y": -26.0, "p": {"h": 2.0, "r": 4.0, "width": 6.0, "deck": 4.0}},
+    {"id": "BankR6", "kind": "bank", "x": 20.0, "y": -16.0, "p": {"h": 2.0, "r": 6.0, "width": 6.0, "deck": 4.0}},
+    {"id": "Kicker", "kind": "kicker", "x": 20.0, "y": -4.0, "p": {"h": 1.5, "r": 4.0, "width": 5.0}},
+    {"id": "Ledge", "kind": "ledge", "x": 20.0, "y": 8.0, "p": {"h": 0.5, "width": 1.0, "length": 12.0}},
+    {"id": "BankWall", "kind": "bank_wall", "x": 20.0, "y": 20.0, "p": {"h": 2.0, "wall_h": 2.5, "r": 4.0, "width": 8.0}},
+    {"id": "Wall", "kind": "wall", "x": 10.0, "y": 36.0, "p": {"h": 3.5, "length": 40.0, "thick": 0.4}}
+  ]
+}
