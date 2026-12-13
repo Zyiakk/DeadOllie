@@ -1,0 +1,17 @@
+{
+  "start": {"x": 0.0, "y": 0.0, "z": 1.0, "yaw": 0.0},
+  "bounds_half_m": 150.0,
+  "pieces": [
+    {"id": "Ground", "kind": "ground", "x": 0.0, "y": 0.0, "p": {"size": 300.0, "thick": 0.5}},
+    {"id": "BankH3", "kind": "bank", "x": 20.0, "y": -60.0, "p": {"h": 3.0, "r": 7.5, "width": 10.0, "deck": 6.0}},
+    {"id": "BankH5", "kind": "bank", "x": 20.0, "y": -46.0, "p": {"h": 5.0, "r": 12.5, "width": 10.0, "deck": 6.0}},
+    {"id": "BankH7", "kind": "bank", "x": 20.0, "y": -32.0, "p": {"h": 7.0, "r": 17.5, "width": 10.0, "deck": 6.0}},
+    {"id": "Kicker", "kind": "kicker", "x": 20.0, "y": -16.0, "p": {"h": 3.0, "r": 7.5, "width": 8.0}},
+    {"id": "Ledge", "kind": "ledge", "x": 20.0, "y": -4.0, "p": {"h": 0.5, "width": 1.0, "length": 12.0}},
+    {"id": "BankWall", "kind": "bank_wall", "x": 20.0, "y": 12.0, "p": {"h": 5.0, "wall_h": 6.0, "r": 12.5, "width": 10.0}},
+    {"id": "Wall", "kind": "wall", "x": 10.0, "y": 28.0, "p": {"h": 6.0, "length": 40.0, "thick": 0.4}},
+    {"id": "Halfpipe", "kind": "halfpipe", "x": 20.0, "y": 52.0, "p": {"r": 5.0, "ext": 0.5, "flat": 8.0, "deck": 3.0, "length": 20.0}},
+    {"id": "FullPipe", "kind": "full_pipe", "x": 60.0, "y": 52.0, "p": {"r": 6.0, "length": 24.0, "thick": 0.4}},
+    {"id": "Loop", "kind": "loop", "x": 100.0, "y": -30.0, "p": {"R": 9.0, "width": 5.0, "offset": 6.0, "thick": 0.4}}
+  ]
+}

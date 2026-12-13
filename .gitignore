@@ -1,0 +1,7 @@
+# Build-Artefakte (Paks, Logs, Renderings)
+build/
+*.pak
+__pycache__/
+.idea
+.pytest_cache/
+!versions/**/*.pak
