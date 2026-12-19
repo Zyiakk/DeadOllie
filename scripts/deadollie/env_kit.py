@@ -8,6 +8,7 @@ from park_kit import (Piece, HeightPiece, MeshPiece, Compound, _Mesh, _box_mesh,
                       landing_length, EMBED_M, CELL_M, SLOPE_MAX_DEG, RUNUP_M, RADIUS_PER_H, DECK_LAND_W)
 
 UPPER_Z = 2.0             # terrace and street lie this far above the park floor
+PARAPET_OUT_M = 0.02      # the snack bar's parapets stand proud of its walls (no shared plane: z-fighting over the SNACKS sign)
 CURB_H = 0.15             # curbs and planters stand this far above their surface (a mini edge, below STEP_MAX_M)
 ROAD_DROP = 0.12          # the road lies this far below the sidewalks (kerb face)
 FENCE_H = 2.0
@@ -224,12 +225,17 @@ TERRACE = {                # plan in the terrace's frame: x east from its west e
     "promenade": 62.0,                         # paved strip from here to the east edge; a curb along x 62 (a mini edge)
     "curb": [[1.0, 6.0], [24.0, 36.0], [44.0, 54.0]],    # y ranges of that curb (none where the DIY ramp stands or the bank's landing lies)
     "island": [27.0, 6.0, 30.0, 46.0],         # raised planter in the lot (trees, veg_layout.py)
-    "planters": [[0.0, 0.0, 60.0, 2.5], [0.0, 2.5, 2.5, 52.0]],      # raised strips along the north edge and the map border (shrubs)
+    "planters": [[0.0, 0.0, 43.5, 2.5], [52.5, 0.0, 60.0, 2.5], [0.0, 2.5, 2.5, 52.0]],      # raised strips along the north edge (a gap for
+                                                                                                  # the scooter shelter) and the map border
     "cars": [["sedan", "CarRed", 5.6, 12.0, 0.0, 0.0, {"seed": 11}], ["hatch", "CarBlue", 23.5, 34.0, 180.0, 0.0, {"seed": 12, "missing": [1]}],
              ["sedan", "CarWhite", 36.0, 14.0, 20.0, 2.5, {"seed": 13, "door": True, "missing": [2]}]],     # kind, slot, x, y, yaw, roll, car() options
     "cart": [46.0, 22.0, 30.0],
     "bar": [68.0, 36.0, 78.0, 44.0],           # snack bar and toilets, flat roof bar_h above the terrace, its east wall on the terrace edge
     "bar_h": 3.5, "diy_w": 6.0,
+    # board rack (vehicle spots, 2026-12-16): on the snack bar's north wall beside the counter (the west wall carries the DIY ramp),
+    # x of its middle, the wall face y, yaw (0: room to -y); per slot the board's tags (Color, Deck) or None for the empty slot
+    "rack": {"at": [69.4, 36.0, 0.0], "mod": "DeadSk8",
+             "boards": [{"Color": "#C83A2E", "Deck": 1}, {"Color": "#2E6FC8", "Deck": 2}, {"Color": "#E0B000"}, None, {"Color": "#2EA35A"}]},
 }
 
 
@@ -281,7 +287,9 @@ def terrace(plan=None, h=UPPER_Z, cell=CELL_M):
     # snack bar: walls of render, bitumen roof; parapets, doors, shutter, windows, downpipe as obstacles
     zr = h + hb
     p, dy = slab(bx0, by0, bx1, by1, zr, h - EMBED_M, "Roof", "Render"); parts.append((p, dy, True))
-    obstacles += [box(bx0, by0, zr - 0.1, bx1, by0 + 0.25, zr + 0.3, "Render"), box(bx0, by1 - 0.25, zr - 0.1, bx1, by1, zr + 0.3, "Render")]
+    po = PARAPET_OUT_M   # the parapets stand this far proud of the walls: flush with them they shared the walls' planes and flickered (2026-12-16)
+    obstacles += [box(bx0 - po, by0 - po, zr - 0.1, bx1 - po, by0 + 0.25, zr + 0.3, "Render"), box(bx0 - po, by1 - 0.25, zr - 0.1, bx1 - po, by1 + po, zr + 0.3, "Render")]
+    # (the east ends stay po short of the east wall: that wall is the terrace's edge, nothing may stick out over it)
     for xd in (bx0 + 2.0, bx0 + 6.0):
         obstacles.append(box(xd, by1, h, xd + 1.1, by1 + 0.04, h + 2.1, "Steel"))                      # toilet doors (south)
         obstacles.append(box(xd + 2.0, by1, h + 2.4, xd + 3.5, by1 + 0.02, h + 2.9, "Glass"))          # high windows
@@ -306,6 +314,34 @@ def terrace(plan=None, h=UPPER_Z, cell=CELL_M):
     c.deck_landings = [(xc - lb, xc, (b0 + b1) / 2.0, (b1 - b0) / 2.0),                    # behind the bank's crest, on the plateau
                        (bx0 + 0.5, X - 0.25, yc, DECK_LAND_W)]                               # the roof: the DIY lip's slow jumps
     c.field = field; c.roof = (X, zr, yc); c.h = h; c.bank_crest = xc
+    c.spots, c.racks = [], []
+    if P.get("rack"):                                                     # the board rack: obstacle parts, Rack spots, its clear zone
+        import fill_kit as FX, vehicle_spots as VS
+        R = P["rack"]; rx, ry, ryaw = R["at"]; rk = FX.board_rack(slots=len(R["boards"]))
+        c.parts += [(placed(m, rx, ry, ryaw, h), 0.0, False) for m, _, _ in rk.parts]; c.join()
+        for k, (spot, opts) in enumerate(zip(rk.spots, R["boards"])):
+            if opts is None: continue
+            c.spots.append({"pose": "Rack", "at": VS.to_world(spot, rx, ry, ryaw, h),
+                            "tags": VS.tags(R["mod"], "Rack", **dict(opts, Id="Rack%d" % (k + 1)))})
+        c.racks.append({"at": (rx, ry, ryaw), "foot": rk.footprint, "z": h})
+    return c
+
+
+SHELTER_PLINTH = (9.0, 3.5)     # scooter shelter: plinth length (x) and how far it juts out north of the terrace edge
+
+
+def scooter_shelter(mod="JodisScoot", scooters=({},) * 5, h=UPPER_Z):
+    """Scooter shelter (vehicle spots, 2026-12-16; place chosen by the user on the top view: the lot's north edge, open to the lot): a
+    plinth at the terrace's height h jutting out from its north retaining wall (frame: y 0 the terrace edge, the plinth at y < 0, the lot
+    at y > 0; the terrace's north planter has a gap there), on it fill_kit.scooter_shelter open towards +y. Per bay a Parked spot of
+    `mod` with that scooter's tags (Color ...), nose to the lot, Id Shelter<n>. Joined to the terrace (layout "joins")."""
+    import fill_kit as FX, vehicle_spots as VS
+    L, D = SHELTER_PLINTH; p, dy = slab(-L / 2.0, -D, L / 2.0, 0.0, h, -EMBED_M, "Asphalt", "ConcreteRaw")
+    sx, sy = 0.0, -D / 2.0 - 0.1; sh = FX.scooter_shelter(bays=len(scooters))    # the roof stays behind the terrace edge
+    c = Compound("scooter_shelter", [(p, dy, True)] + [(placed(m, sx, sy, 180.0, h), 0.0, False) for m, _, _ in sh.parts])
+    c.spots = [{"pose": "Parked", "at": VS.to_world(spot, sx, sy, 180.0, h),
+                "tags": VS.tags(mod, "Parked", **dict(opts, Id="Shelter%d" % (k + 1)))} for k, (spot, opts) in enumerate(zip(sh.spots, scooters))]
+    c.h = h
     return c
 
 
@@ -509,7 +545,7 @@ def backdrop():
     return p
 
 
-ENV_KINDS = {"terrace": terrace, "stair_flight": stair_flight, "street": street, "embankment": embankment, "berm": berm, "backdrop": backdrop,
+ENV_KINDS = {"terrace": terrace, "stair_flight": stair_flight, "scooter_shelter": scooter_shelter, "street": street, "embankment": embankment, "berm": berm, "backdrop": backdrop,
              "rim": rim}
 K.KINDS.update(ENV_KINDS)
 SCENERY = {"berm", "backdrop", "rim"}     # no lines; may overlap each other; berms and rims may reach the map's bounds

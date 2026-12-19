@@ -184,8 +184,12 @@ def test_plates_end_on_their_plan_line(e):
         if not soft.any(): continue
         assert hasattr(p, "plates"), (e["id"], int(soft.sum()))
         pts = v[ed[soft].ravel()]
-        g = np.abs(p.plates(pts[:, 0], pts[:, 1]))
-        assert g.max() <= S.SNAP_M + 1e-6, (e["id"], float(g.max()))
+        g = np.abs(p.plates(pts[:, 0], pts[:, 1])); tol = np.full(len(g), S.SNAP_M + 1e-6)
+        if e["kind"] == "bowl_deck":          # the notches of the cast rim's outline at the hips: a kink no cut along cells follows exactly
+            for b in K.BOWLS:
+                sh = K.shrink(b["shapes"], -K.BOWL_CAP_M)
+                for cx, cy in K.corners(sh, K.outline_loop(sh)): tol[np.hypot(pts[:, 0] - cx, pts[:, 1] - cy) < 0.4] = 0.03
+        assert np.all(g <= tol), (e["id"], float(g.max()))
 
 
 @pytest.mark.parametrize("e", ALL, ids=IDS)

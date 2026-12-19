@@ -1,16 +1,19 @@
 # Editor script (edrun.sh, the sky is a Blueprint with movable lights): the day-night sky BP_DO_Sky (sky_bp.py; its sun is checked against
 # sky_data.sun_position at sunrise, noon, sunset and the start time, and left at START_TOD), AltMapsUI's start option actor
-# BP_DO_StartOptions (amu_options_bp.py), post process, game mode, player start and the invisible map border, from park.json.
+# BP_DO_StartOptions (amu_options_bp.py), post process, game mode, player start, the invisible map border and the vehicle spots (engine
+# TargetPoints DO_Spot_<n> with the tags of vehicle_spots.py, schema v1; no asset of a vehicle mod), from park.json.
 import unreal, os, sys, json, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from do import MAP, MESH, PARK, BP
 import sky_data
+import vehicle_spots as VS
 ELS = unreal.EditorLoadingAndSavingUtils; EL = unreal.EditorLevelLibrary
 world = ELS.load_map(MAP)
 park = json.load(open(PARK))
 for a in EL.get_all_level_actors():
     l = a.get_actor_label()
-    if l in ("DO_Sky", "DO_Sun", "DO_SkyLight", "DO_Atmosphere", "DO_Fog", "DO_PP", "DO_Start", "DO_StartOptions") or l.startswith("DO_Bound_"): EL.destroy_actor(a)
+    if l in ("DO_Sky", "DO_Sun", "DO_SkyLight", "DO_Atmosphere", "DO_Fog", "DO_PP", "DO_Start", "DO_StartOptions") or l.startswith("DO_Bound_") \
+            or l.startswith("DO_Spot_"): EL.destroy_actor(a)
 
 
 def spawn(cls, label, loc=(0.0, 0.0, 0.0), rot=None):
@@ -60,5 +63,22 @@ for name, x, y, sx, sy in (("N", 0, -H - 500, H + 1000, 500), ("S", 0, H + 500, 
     b = EL.spawn_actor_from_object(box, unreal.Vector(x, y, 0), unreal.Rotator(roll=0.0, pitch=0.0, yaw=0.0))
     b.set_actor_label("DO_Bound_" + name); b.set_actor_scale3d(unreal.Vector(sx * 2 / 100.0, sy * 2 / 100.0, WALL_Z / 100.0))
     b.set_actor_hidden_in_game(True); bc = b.static_mesh_component; bc.set_collision_profile_name("BlockAll"); bc.set_editor_property("cast_shadow", False)
+
+# vehicle spots: a TargetPoint per spot, its transform the vehicle's (X nose, Z top), its tags the schema's (place_park.py traces the
+# Ground points against the floor once the park stands)
+for sp in park.get("spots", []):
+    x, y, z, r, p, w = sp["at"]; rot = unreal.Rotator(roll=r, pitch=p, yaw=w)
+    t = spawn(unreal.TargetPoint, sp["name"], (x * 100.0, y * 100.0, z * 100.0), rot)
+    t.set_actor_rotation(rot, False)
+    t.set_editor_property("tags", [unreal.Name(g) for g in sp["tags"]])
+    got = [str(g) for g in t.get_editor_property("tags")]
+    if got != sp["tags"]:
+        unreal.log_error("EDTEST FAIL %s tags %s, want %s" % (sp["name"], got, sp["tags"])); raise SystemExit(1)
+    f = t.get_actor_forward_vector(); u = t.get_actor_up_vector()
+    unreal.log_warning("EDTEST spot %s at (%.0f %.0f %.0f) forward (%.2f %.2f %.2f) up (%.2f %.2f %.2f) %s" % (
+        sp["name"], x * 100, y * 100, z * 100, f.x, f.y, f.z, u.x, u.y, u.z, " ".join(got)))
+    wf, _, wu = VS.ue_axes(r, p, w)                                  # the editor's axes are the ones the layout and the tests mean
+    if max(abs(a_ - b_) for a_, b_ in zip((f.x, f.y, f.z, u.x, u.y, u.z), wf + wu)) > 0.01:
+        unreal.log_error("EDTEST FAIL %s axes differ from vehicle_spots.ue_axes %s %s" % (sp["name"], wf, wu)); raise SystemExit(1)
 ELS.save_packages([world.get_outer()], False)
-unreal.log_warning("EDTEST PASS world placed (sky, start options, pp, start, border)")
+unreal.log_warning("EDTEST PASS world placed (sky, start options, pp, start, border, %d vehicle spots)" % len(park.get("spots", [])))

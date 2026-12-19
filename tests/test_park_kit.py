@@ -410,23 +410,74 @@ def _samples(pts, step=0.1):
             yield ax + (bx - ax) * k / n, ay + (by - ay) * k / n
 
 
-def test_bowl_deck_closed_with_every_facet_within_35_degrees():
+def test_bowl_deck_closed_with_every_visible_facet_within_35_degrees():
     p = _deck()
     assert K.closed_and_consistent(p.verts, p.tris) and K.mesh_volume(p.verts, p.tris) > 0
-    assert p.field.top_slope_max() <= K.SLOPE_MAX_DEG + 0.01
+    f = p.field; c = f.verts[f.tris[:f.n_top]].mean(1); hid = f.under(c[:, 0], c[:, 1])
+    assert (~hid).sum() > 100000 and hid.sum() > 10000
+    assert f.top_slope_max() <= K.SLOPE_MAX_DEG + 0.01                              # what shows; hidden under the walls it is steep
+    for part, _, ridden in p.parts:
+        if getattr(part, "bowl", None):
+            assert ridden and K.closed_and_consistent(part.verts, part.tris) and K.mesh_volume(part.verts, part.tris) > 0
     assert p.footprint == pytest.approx((-0.1, -0.1, 95.0, 70.0))
 
 
 def test_bowl_deck_heights():
     p = _deck(); h = p.h
+    assert p.h == 5.5 and [(b["depth"], b["ext"]) for b in K.BOWLS] == [(4.5, 1.0), (5.0, 1.0)]
     for b in K.BOWLS:
         c = b["shapes"][0][1]
         assert p.top_z(*c) == pytest.approx(h - b["depth"])                          # floor
         x_rim = K._inside_chord(b["shapes"], (-1.0, b["launch_y"]), (96.0, b["launch_y"]), 0.0)[1][0]
-        assert p.top_z(x_rim + 0.3, b["launch_y"]) == pytest.approx(h)                 # deck right behind the rim
+        assert p.top_z(x_rim + 0.3, b["launch_y"]) == pytest.approx(h, abs=0.01)       # cast rim right behind the rim
         assert len(K.corners(b["shapes"], K.outline_loop(b["shapes"]))) == 2         # two hips per bowl
     assert p.top_z(94.9, 30.0) == pytest.approx(0.0, abs=0.05) and p.top_z(50.0, 69.9) == pytest.approx(0.0, abs=0.05)   # bank feet
     assert p.top_z(50.0, 30.0) == pytest.approx(h)
+
+
+def _wall_profile(p, wl, a, b, n=400):
+    """(plan distance from a, top z) along the segment a -> b."""
+    t = np.linspace(0.0, 1.0, n); L = math.hypot(b[0] - a[0], b[1] - a[1])
+    return t * L, np.array([p.top_z(a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s) for s in t])
+
+
+def _rim(shapes, a, b):
+    """The rim crossing on the segment from a (inside) to b (outside), by bisection."""
+    lo, hi = 0.0, 1.0
+    for _ in range(60):
+        m = (lo + hi) / 2.0
+        lo, hi = (m, hi) if float(K.shape_phi(shapes, a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m)) > 0.0 else (lo, m)
+    return a[0] + (b[0] - a[0]) * lo, a[1] + (b[1] - a[1]) * lo
+
+
+def test_bowl_walls_go_vertical_except_the_escape():
+    """Play test 2026-12-15: the bowls ended at 33 deg into the flat deck, nobody got air. Now the walls end vertical (ext high, like the
+    halfpipe), only the escape at the east end keeps 33 deg up to the deck."""
+    p = _deck()
+    for wl in p.bowl_walls:
+        b = wl.b; c = b["shapes"][0][1]
+        for q in ((c[0], -1.0), (c[0], 71.0), (-1.0, c[1] - 3.0)):                    # north, south, west: vertical
+            x_rim = _rim(b["shapes"], tuple(c), q)
+            ux, uy = (x_rim[0] - c[0]), (x_rim[1] - c[1]); L = math.hypot(ux, uy); ux, uy = ux / L, uy / L
+            assert float(wl.w(x_rim[0] - 0.1 * ux, x_rim[1] - 0.1 * uy)) == 0.0, b["name"]
+            for d, z in ((0.0, p.h + K.BOWL_CAP_UP_M), (K.BOWL_VERT_E_M, p.h - b["ext"])):
+                assert p.top_z(x_rim[0] - d * ux, x_rim[1] - d * uy) == pytest.approx(z, abs=0.02), (b["name"], q, d)
+            z1 = p.top_z(x_rim[0] - 0.1 * ux, x_rim[1] - 0.1 * uy); z2 = p.top_z(x_rim[0] - 0.2 * ux, x_rim[1] - 0.2 * uy)
+            assert math.degrees(math.atan((z1 - z2) / 0.1)) > 70.0, (b["name"], q)      # still past 70 deg 10-20 cm below the lip
+        yl = b["launch_y"]; x_rim = _rim(b["shapes"], (c[0], yl), (96.0, yl))[0]
+        assert float(wl.w(x_rim - 0.5, yl)) == 1.0, b["name"]
+        for d in (0.3, 0.8, 1.5):                                                     # escape: straight 33 deg to the deck
+            g = (p.top_z(x_rim - d + 0.05, yl) - p.top_z(x_rim - d - 0.05, yl)) / 0.1
+            assert math.degrees(math.atan(g)) == pytest.approx(K.BOWL_ANGLE_DEG, abs=1.0), (b["name"], d)
+
+
+def test_bowl_field_never_shows_through_the_wall_mesh():
+    p = _deck(); rng = np.random.default_rng(7)
+    for wl in p.bowl_walls:
+        xs = rng.uniform(0.0, 95.0, 800000); ys = rng.uniform(0.0, 70.0, 800000)
+        phi = K.shape_phi(wl.sh, xs, ys); sel = np.nonzero((phi > -K.BOWL_CAP_M) & (phi < wl.d_band))[0][:20000]
+        assert len(sel) == 20000
+        assert max(p.field.top_z(xs[i], ys[i]) - wl.top_z(xs[i], ys[i]) for i in sel) <= 0.0, wl.b["name"]
 
 
 def test_bowl_deck_lines_in_limits_and_clear_of_coping_and_walls():
@@ -449,12 +500,12 @@ def test_bowl_deck_walls_and_launches():
     p = _deck()
     assert [w["name"] for w in p.walls] == ["back-n", "back-w"] and all(w["z1"] - w["z0"] >= K.WALL_MIN_M for w in p.walls)
     copings = [part for part, dy, ridden in p.parts if not ridden][:2]
-    assert all(m.verts[:, 2].max() <= p.h + K.COPING_UP_M + 1e-9 for m in copings)
+    assert all(m.verts[:, 2].max() <= p.h + K.BOWL_CAP_UP_M + K.COPING_UP_M + 1e-9 for m in copings)
     assert len(p.deck_landings) == 2
     for b, (x0, x1, yc, hw) in zip(K.BOWLS, p.deck_landings):
         for x in np.arange(x0, x1, 0.5):
             for y in (yc - hw, yc, yc + hw):
-                assert p.top_z(x, y) == pytest.approx(p.h), (b["name"], x, y)           # flat deck all along the landing
+                assert p.top_z(x, y) == pytest.approx(p.h, abs=0.01), (b["name"], x, y)  # flat deck (and cast rim) all along the landing
         x_rim = x0 - 0.5
         for v, x, kind in K.jump_contacts(p, x_rim, p.h, K.BOWL_ANGLE_DEG, np.arange(15.0, 30.01, 1.5), y=yc):
             assert kind == "flat" and x0 <= x <= x1, (b["name"], v, x, kind)               # cruise and boost land on the deck

@@ -283,7 +283,7 @@ def test_stage3_pieces_placed_and_joined():
     assert (x0, x1, y1) == pytest.approx((-70.0, 148.0, 110.0), abs=1e-4) and y1 - y0 == pytest.approx(E.embankment().crest)
     x0, y0, x1, y1 = _bbox(by["StairFlight"])
     assert x0 == pytest.approx(-70.0) and 83.0 <= y0 < y1 <= 89.0 + 1e-9
-    assert set(by["Terrace"]["joins"]) == {"Street", "Embankment", "StairFlight"} and by["Embankment"]["joins"] == ["Street"]
+    assert set(by["Terrace"]["joins"]) == {"Street", "Embankment", "StairFlight", "ScooterShelter"} and by["Embankment"]["joins"] == ["Street"]
     for i in ("BermN", "BermW", "BermE1", "BermE2"):
         assert all(abs(x) <= 150.0 + 1e-6 and abs(y) <= 150.0 + 1e-6 for x, y in by[i]["footprint"]), i
 
@@ -380,7 +380,7 @@ def test_stage6_pieces_placed():
     import fill_kit as FX
     by = {p["id"]: p for p in _park()["pieces"]}
     assert {i: by[i]["kind"] for i in STAGE6 if i in by} == STAGE6
-    assert {p["kind"] for p in by.values()} >= set(FX.FILL_KINDS)
+    assert {p["kind"] for p in by.values()} >= set(FX.FILL_KINDS) - {"board_rack"}      # the rack hangs on the terrace (TERRACE["rack"])
     s = _park()["start"]
     for i in STAGE6:                                                     # nothing new in front of the start (looking east)
         x0, y0, x1, y1 = L._box(by[i]["footprint"])

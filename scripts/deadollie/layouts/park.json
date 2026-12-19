@@ -28,8 +28,9 @@
     {"id": "SnakeRun", "kind": "snake_run", "decay": 0.7, "x": -8.0, "y": -107.0, "p": {}},
     {"id": "MegaRamp", "kind": "mega_ramp", "decay": 0.3, "x": -110.0, "y": -128.0, "p": {}},
     {"id": "VertWall", "kind": "bank_wall", "decay": 0.35, "x": 138.0, "y": -40.0, "p": {"h": 3.0, "wall_h": 6.0, "r": 7.5, "width": 90.0}},
-    {"id": "Terrace", "kind": "terrace", "decay": 0.6, "x": -148.0, "y": 55.0, "joins": ["Street", "Embankment", "StairFlight"], "p": {}},
+    {"id": "Terrace", "kind": "terrace", "decay": 0.6, "x": -148.0, "y": 55.0, "joins": ["Street", "Embankment", "StairFlight", "ScooterShelter"], "p": {}},
     {"id": "StairFlight", "kind": "stair_flight", "decay": 0.6, "x": -70.0, "y": 86.0, "p": {}},
+    {"id": "ScooterShelter", "kind": "scooter_shelter", "x": -100.0, "y": 55.0, "p": {"mod": "JodisScoot", "scooters": [{"Color": "#C83A2E"}, {"Color": "#2E6FC8"}, {"Color": "#E0B000"}, {"Color": "#2EA35A"}, {"Color": "#8E44AD"}]}},
     {"id": "Embankment", "kind": "embankment", "x": -70.0, "y": 103.856406, "joins": ["Street"], "p": {}},
     {"id": "Street", "kind": "street", "decay": 0.6, "x": -148.0, "y": 110.0, "p": {}},
     {"id": "BermN", "kind": "berm", "x": 150.0, "y": -136.0, "yaw": 180.0, "p": {"length": 300.0, "depth": 14.0, "taper": [0.0, 0.0], "fence_x": [11.4, 286.6], "gaps": [[40.0, 46.0], [120.0, 125.0], [200.0, 206.0], [250.0, 254.0]]}},
@@ -78,5 +79,10 @@
     {"id": "FunboxEast", "kind": "funbox", "x": 108.0, "y": 38.0, "p": {"h": 0.8, "r": 2.0, "top": 6.0, "width": 4.0, "sides": 2}},
     {"id": "Picnic", "kind": "picnic", "decay": 0.7, "x": -128.0, "y": -8.0, "yaw": 90.0, "p": {}},
     {"id": "Backdrop", "kind": "backdrop", "x": 0.0, "y": 0.0, "p": {}}
+  ],
+  "vehicle_spots": [
+    {"mod": "DeadSk8", "pose": "Ground", "x": -138.0, "y": 81.0, "yaw": 20.0, "tags": {"Color": "#F2F2F2", "Id": "Lot1"}},
+    {"mod": "DeadSk8", "pose": "Ground", "x": -108.0, "y": 85.0, "yaw": -65.0, "tags": {"Color": "#8E44AD", "Id": "Lot2"}},
+    {"mod": "DeadSk8", "pose": "Ground", "x": -98.0, "y": 102.0, "yaw": 170.0, "tags": {"Id": "Lot3"}}
   ]
 }

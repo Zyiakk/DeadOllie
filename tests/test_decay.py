@@ -136,6 +136,7 @@ def test_props_placed_off_the_lines():
             assert not any(L.overlap(q, b) for b in world.bands), (name, r)                           # out of wallride bands
             f = world.flat(q, D.FLAT_TOL_M, 3); assert f and f[2] in D.HOSTS and abs(f[0] - r[2] / 100.0) < 1e-6
             assert all(abs(c) <= 148.0 for xy in q for c in xy)
+            assert not world.cast(q), (name, r)                                                       # never in a run's channel
 
 
 def _seg_dist(x, y, x0, y0, x1, y1):
@@ -370,7 +371,8 @@ def test_look_shots_and_stats(tmp_path):
     _, (world, props, weeds, decals) = _placed()
     s = LS.shots(decals, {"instances": dict({"Prop" + k: v for k, v in props.items()}, **weeds)})
     names = [x["name"] for x in s]
-    assert len(names) == len(set(names)) >= 25 and "look_wreck" in names and "look_ThrowDead_night" in names
+    assert len(names) == len(set(names)) >= 25 and "look_wreck" in names
+    assert any(n.endswith("_night") and ("Throw" in n or "Piece" in n) for n in names)                    # a big graffiti at night
     assert all(abs(x["loc"][0]) < 16000 and abs(x["loc"][1]) < 16000 and -90 <= x["rot"][0] <= 90 and 0 <= x["tod"] < 1 for x in s)
     img = Image.new("RGB", (8, 8), (100, 110, 140)); st = LT.stats(img, (0, 0, 8, 8))
     assert st["blue"] == 35.0 and st["var"] == 0.0 and st["lum"] == pytest.approx(0.2126 * 100 + 0.7152 * 110 + 0.0722 * 140, abs=0.1)
@@ -388,7 +390,44 @@ def test_concrete_motifs_stay_off_wood():
         x, y, z = np.asarray(d["loc"]) / 100.0
         for x0, y0, x1, y1, z0, z1, (nx, ny), wood in wood_walls:
             L_ = math.hypot(x1 - x0, y1 - y0); t = ((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / L_
-            off = abs((x - x0) * nx + (y - y0) * ny)
-            assert not (wood and -0.5 <= t <= L_ + 0.5 and off < 0.3 and z0 - 0.1 <= z <= z1 + 0.1), d
+            off = abs((x - x0) * nx + (y - y0) * ny); a = math.radians(d["rot"][1])
+            facing = -(math.cos(a) * nx + math.sin(a) * ny) > 0.9                   # projects into this face (not the cast back 0.3 m behind it)
+            assert not (wood and facing and -0.5 <= t <= L_ + 0.5 and off < 0.3 and z0 - 0.1 <= z <= z1 + 0.1), d
     on_ramps = [d for d in decals if d["motif"].startswith(("Throw", "Tag", "Skull")) and world.slot(*(np.asarray(d["loc"][:2]) / 100.0)) == "Ply"]
     assert on_ramps                                                                     # graffiti still on the wooden ramps
+
+
+def test_graffiti_variety():
+    """2026-12-16 (user: two DEAD tags in one view): 65 graffiti motifs on eight atlases (50 + the user's slogans and doodles), wide pieces among them; on the walls the same
+    word or symbol (ThrowDead and TagDead are one) never twice within GRAFFITI_REPEAT_M, different ones may stand side by side."""
+    g = [m for m, v in MAT.DECALS.items() if v[0].startswith("Graffiti")]
+    assert len(g) == 65 and set(g) <= set(D.WALL_MOTIFS) and sum(m.startswith("Piece") for m in g) >= 6
+    assert all(MAT.DECALS[m][2][0] >= 7.0 for m in g if m.startswith("Piece"))
+    _, (world, props, weeds, decals) = _placed()
+    gr = [d for d in D.wall_decals(world) if d["motif"] in g]
+    assert {d["motif"] for d in gr} == set(g)                                           # every motif at least once (2026-12-16)
+    for i, a in enumerate(gr):
+        for b in gr[i + 1:]:
+            if D.motif_word(a["motif"]) == D.motif_word(b["motif"]):
+                assert math.dist(a["loc"][:2], b["loc"][:2]) / 100.0 >= D.GRAFFITI_REPEAT_M - 1e-6, (a["motif"], b["motif"])
+
+
+def test_no_graffiti_by_the_street():
+    """2026-12-16 (user): no graffiti on the street's long wall or on the street; the park and the snack bar take them."""
+    _, (world, props, weeds, decals) = _placed()
+    g = {m for m, v in MAT.DECALS.items() if v[0].startswith("Graffiti")}
+    for d in decals:
+        if d["motif"] not in g: continue
+        x, y = d["loc"][0] / 100.0, d["loc"][1] / 100.0
+        t = world.top(x, y); assert y < 105.0, (d["motif"], x, y)                      # the street and its wall lie south of y 110
+    bx0, by0, bx1, by1 = E.TERRACE["bar"]
+    assert any(-148 + bx0 - 0.5 <= d["loc"][0] / 100 <= -148 + bx1 + 0.5 and 55 + by0 - 0.5 <= d["loc"][1] / 100 <= 55 + by1 + 0.5
+               for d in decals if d["motif"] in g)                                      # some on the snack bar
+
+
+def test_wall_graffiti_slightly_tilted():
+    """2026-12-16 (user): not every graffiti is painted level - most wall graffiti lean a few degrees, none more than 12."""
+    _, (world, *_r) = _placed()
+    g = {m for m, v in MAT.DECALS.items() if v[0].startswith("Graffiti")}
+    rolls = [abs(d["rot"][2]) for d in D.wall_decals(world) if d["motif"] in g]
+    assert all(r <= 12.01 for r in rolls) and sum(r > 1.0 for r in rolls) > len(rolls) / 2 and sum(r > 5.0 for r in rolls) >= 3

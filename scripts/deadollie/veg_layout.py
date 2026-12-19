@@ -60,7 +60,19 @@ def _candidates(piece_kind, length, rng):
                 name = models[rng.integers(len(models))]
                 lx, ly = float(x + rng.uniform(-jit, jit) * 0.5), float(y + rng.uniform(-jit, jit))
                 if key == "terrace_west": lx, ly = y + rng.uniform(-0.2, 0.2), float(x)
+                if key in ("terrace", "terrace_west") and not _on_bed(lx, ly): continue     # the north strip has a gap (scooter shelter)
                 yield name, lx, ly, float(rng.uniform(0, 360)), float(rng.uniform(*sc))
+
+
+def _on_bed(x, y, m=0.3, end=1.5):
+    """A point of the terrace's frame on one of its raised beds (planters, the island): m inside their long edges and `end` inside their
+    short ones (a shrub's crown does not hang into the gap of the scooter shelter's way in)."""
+    import env_kit as E
+    beds = list(E.TERRACE["planters"]) + [E.TERRACE["island"]]
+    for x0, y0, x1, y1 in beds:
+        mx, my = (end, m) if x1 - x0 >= y1 - y0 else (m, end)
+        if x0 + mx <= x <= x1 - mx and y0 + my <= y <= y1 - my: return True
+    return False
 
 
 def _dist_rect(x, y, quad):

@@ -440,10 +440,15 @@ class HeightPiece:
         return float(za + u * (zb - za) + v * (zd - za) if u + v <= 1.0 else zc + (1.0 - u) * (zd - zc) + (1.0 - v) * (zb - zc))
 
     def top_slope_max(self):
-        """Steepest top triangle in degrees."""
+        """Steepest top triangle in degrees; triangles hidden under other parts (self.under(x, y) true at their centre, the bowl deck's
+        field below the bowl walls) do not count."""
         t = self.tris[:self.n_top]; v = self.verts
         n = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])
-        return float(np.degrees(np.arccos(np.clip(n[:, 2] / np.linalg.norm(n, axis=1), -1.0, 1.0))).max())
+        a = np.degrees(np.arccos(np.clip(n[:, 2] / np.linalg.norm(n, axis=1), -1.0, 1.0)))
+        under = getattr(self, "under", None)
+        if under is not None:
+            c = v[t].mean(1); a = a[~np.asarray(under(c[:, 0], c[:, 1]), bool)]
+        return float(a.max())
 
 
 def funbox(h=2.0, r=None, top=8.0, width=8.0, sides=2, angle=SLOPE_MAX_DEG, cell=CELL_M):
@@ -658,6 +663,7 @@ def hubba(steps=5, rise=0.18, tread=0.4, width=6.0, deck=6.0, r=None, rail=False
 
 # --- stage 2: bowl deck, snake run, mega ramp ---------------------------------------------------------------------------------------------
 COPING_UP_M = 0.04        # coping stands this far above the deck (a step far below STEP_MAX_M)
+COPING_BACK_M = 0.01       # coping starts this far behind the rim: its face never lies in the wall's plane (play test 2026-12-16: flicker)
 COPING_CLEAR_M = 0.5      # ride lines stay this far (plan distance) from coping, walls and parapets of their piece
 DECK_LAND_W = 3.0         # half width of a landing on a piece's own deck
 
@@ -716,7 +722,7 @@ def _crossing(a, b, out):
 def outline_loop(shapes, step=0.25):
     """The union's outline as one closed loop (counter-clockwise, first point not repeated): the parts of every shape's outline outside
     the others, joined at the crossings (found by bisection, so the corners of the union are exact). The shapes must form one blob."""
-    runs = []
+    runs = []; cross = set()
     for i, sh in enumerate(shapes):
         others = [o for j, o in enumerate(shapes) if j != i]
         out = lambda p, others=others: not others or float(shape_phi(others, p[0], p[1])) < 0.0
@@ -728,7 +734,7 @@ def outline_loop(shapes, step=0.25):
                 run = [_crossing(pts[k - 1], pts[k], out)]; j = k
                 while keep[j % n]:
                     run.append(pts[j % n]); j += 1
-                runs.append(run + [_crossing(pts[(j - 1) % n], pts[j % n], out)])
+                runs.append(run + [_crossing(pts[(j - 1) % n], pts[j % n], out)]); cross.update((run[0], runs[-1][-1]))
     near = lambda p, q: math.hypot(p[0] - q[0], p[1] - q[1]) < 0.05      # one crossing, found from both shapes
     loop = list(runs.pop(0))
     while runs:
@@ -739,6 +745,10 @@ def outline_loop(shapes, step=0.25):
     out = [loop[0]]
     for p in loop[1:]:                                                      # an outline sample right at a crossing adds nothing
         if not near(p, out[-1]): out.append(p)
+        elif p in cross: out[-1] = p                                        # keep the crossing (the corner), drop the sample
+    if len(out) > 1 and near(out[0], out[-1]):
+        if out[-1] in cross: out[0] = out[-1]
+        out.pop()
     return out
 
 
@@ -769,9 +779,10 @@ def coping(loop, z, kind="stone"):
     rings = []
     for (px, py), (nx, ny) in _loop_frames(loop):
         if kind == "stone":
-            rings.append([(px + w * nx, py + w * ny, zz) for w, zz in ((0.0, z - 0.1), (0.0, z + COPING_UP_M), (0.35, z + COPING_UP_M), (0.35, z - 0.1))])
+            rings.append([(px + w * nx, py + w * ny, zz) for w, zz in ((COPING_BACK_M, z - 0.1), (COPING_BACK_M, z + COPING_UP_M),
+                                                                         (0.35, z + COPING_UP_M), (0.35, z - 0.1))])
         elif kind == "pipe":
-            rad = 0.06; cx, cy, cz = px + rad * nx, py + rad * ny, z + COPING_UP_M - rad
+            rad = 0.06; cx, cy, cz = px + (rad + COPING_BACK_M) * nx, py + (rad + COPING_BACK_M) * ny, z + COPING_UP_M - rad
             rings.append([(cx + rad * math.cos(t) * nx, cy + rad * math.cos(t) * ny, cz + rad * math.sin(t))
                           for t in (2 * math.pi * q / 8 for q in range(8))])
         else:
@@ -821,30 +832,192 @@ def jump_contacts(piece, x_lip, z_lip, angle, speeds, y=0.0, dx=0.05):
     return out
 
 
-BOWL_ANGLE_DEG = 33.0     # bowl walls end at the rim at this angle: the facets of curved walls and hips stay within SLOPE_MAX_DEG
-BOWLS = [                 # plan in the deck's frame (x east, y south from its north-west corner), metres
-    {"name": "kidney", "depth": 3.0, "coping": "stone", "launch_y": 43.3,
-     "shapes": [["circle", [16.0, 45.0], 12.0], ["circle", [25.85, 43.26], 9.5]]},
-    {"name": "deep", "depth": 4.0, "coping": "pipe", "launch_y": 15.5,
-     "shapes": [["circle", [15.0, 15.5], 12.0], ["capsule", [15.0, 15.5], [26.0, 15.5], 10.0]]}]
+BOWL_ANGLE_DEG = 33.0     # the escape of a bowl (its shallow east end) reaches the rim at this angle: rolling out onto the deck, launches
+BOWLS = [                 # plan in the deck's frame (x east, y south from its north-west corner), metres; wall: transition of radius
+                          # depth - ext up to vertical, then ext vertical (play test 2026-12-15: the 33 deg walls gave no air; 2026-12-16:
+                          # 0.3 / 0.5 m vertical threw the board back over the edge, now 1 m on a deck 1 m higher); esc_r: the escape's
+                          # transition radius (its 33 deg ramp must reach the floor inside the east part)
+    {"name": "kidney", "depth": 4.5, "ext": 1.0, "esc_r": 8.1, "coping": "stone", "launch_y": 41.8,
+     "shapes": [["circle", [16.0, 43.5], 12.0], ["circle", [25.85, 41.76], 9.5]]},
+    {"name": "deep", "depth": 5.0, "ext": 1.0, "esc_r": 6.0, "coping": "pipe", "launch_y": 15.5,
+     "shapes": [["circle", [15.0, 15.5], 12.0], ["capsule", [15.0, 15.5], [26.0, 15.5], 10.5]]}]
+BOWL_VERT_E_M = 0.01      # the vertical extension leans in by this much (a height field needs a slope): 89.4 deg
+BOWL_CAP_M = 1.15         # cast rim round every bowl (the coping sits on it); covers the deck cells that the hidden field drops in
+BOWL_CAP_UP_M = 0.005     # the rim stands this far above the deck field (no flicker where both lie flat)
+BOWL_BAND_DEG = 25.0      # the wall is its own mesh along the outline from the rim down to where the transition has this angle
+BOWL_TUCK_M = 0.3          # beyond BOWL_BAND_DEG the mesh runs on this far and dips BOWL_TUCK_DZ_M under the field (no open edge:
+BOWL_TUCK_DZ_M = 0.05      # play test 2026-12-16 showed a black line round the bowls)
+BOWL_SHELL_M = 0.12       # thickness of that mesh
+BOWL_STEP_M = 0.15        # its cross-sections along the outline
+ESC_FULL_DEG = 15.0       # escape: the full 33 deg wall within this angle (either side of east) round the bowl's east part
+ESC_END_DEG = 90.0        # then it turns into the vertical wall, vertical from this angle on (the hips lie at and beyond it)
+LINE_WALL_DEG = 33.0      # ride lines up a bowl wall end where it gets steeper than this (wallride above, as on the halfpipe)
 
 
-def bowl_deck(size=(95.0, 70.0), h=4.5, wall_h=6.0, bowls=None, angle=SLOPE_MAX_DEG, bowl_angle=BOWL_ANGLE_DEG, cell=CELL_M):
+def _smooth(t):
+    t = np.clip(t, 0.0, 1.0); return t * t * (3.0 - 2.0 * t)
+
+
+class _BowlWall:
+    """One bowl's wall as a function of the plan: z(phi, w) at the distance phi inside the rim, w the share of the escape profile
+    (1 at the shallow east end, 0 elsewhere). Vertical profile: deck height h on and outside the rim, a near-vertical extension of ext
+    (leaning in BOWL_VERT_E_M), then an arc of radius depth - ext down to the floor. Escape: ramp_profile(depth, None, BOWL_ANGLE_DEG)."""
+
+    def __init__(self, b, h, x_size):
+        self.b = b; self.h = h; self.sh = b["shapes"]; self.floor = h - b["depth"]; self.r = b["depth"] - b["ext"]
+        self.e0 = BOWL_VERT_E_M; pr = ramp_profile(b["depth"], b["esc_r"], BOWL_ANGLE_DEG)
+        self.Lm = pr[-1][0]; self.ps = [q[0] for q in pr]; self.pz = [q[1] for q in pr]
+        self.d_band = self.e0 + self.r * (1.0 - math.sin(math.radians(BOWL_BAND_DEG)))
+        yl = b["launch_y"]; ch = _inside_chord(self.sh, (-1.0, yl), (x_size + 1.0, yl), 0.0)
+        self.yl = yl; self.xm = (ch[0][0] + ch[1][0]) / 2.0
+        e = self.sh[-1]; self.esc = (e[1], e[1]) if e[0] == "circle" else (e[1], e[2])     # the east part: a circle or a capsule's axis
+
+    def w(self, x, y):
+        """Share of the escape profile: by the direction from the east part's centre (a capsule: its axis), so it stays the same along
+        every line from there to the rim; 1 within ESC_FULL_DEG of east, 0 from ESC_END_DEG on."""
+        x = np.asarray(x, float); y = np.asarray(y, float); (ax, ay), (bx, by) = self.esc; dx, dy = bx - ax, by - ay
+        L2 = dx * dx + dy * dy; t = np.clip(((x - ax) * dx + (y - ay) * dy) / L2, 0.0, 1.0) if L2 > 0 else 0.0
+        ang = np.degrees(np.abs(np.arctan2(y - ay - t * dy, x - ax - t * dx)))
+        return _smooth((ESC_END_DEG - ang) / (ESC_END_DEG - ESC_FULL_DEG))
+
+    def z(self, phi, w):
+        phi = np.asarray(phi, float); h, f, r, e0 = self.h, self.floor, self.r, self.e0
+        u = np.clip(phi - e0 - r, -r, 0.0)
+        zv = np.where(phi <= 0.0, h, np.where(phi < e0, h - (h - f - r) * np.clip(phi, 0.0, e0) / e0, f + r - np.sqrt(r * r - u * u)))
+        zm = f + np.interp(self.Lm - phi, self.ps, self.pz)
+        return (1.0 - w) * zv + w * zm
+
+    def at(self, x, y):
+        """(phi, w, surface z) at plan points."""
+        phi = shape_phi(self.sh, x, y); w = self.w(x, y); return phi, w, self.z(phi, w)
+
+    def hidden(self, x, y):
+        """The deck field under the wall mesh: the wall pulled inwards (lower everywhere, as the wall falls inwards) so the field's cells
+        never show through the mesh: by BOWL_CAP_M - 0.4 at the rim (the field reaches the deck only under the cast rim), 3 cm 0.3 m short
+        of the mesh's inner edge, nothing where the mesh has tucked under it (BOWL_TUCK_M beyond its edge)."""
+        phi = shape_phi(self.sh, x, y); w = self.w(x, y); a, b = 0.6, self.d_band - 0.3
+        dl = 0.03 + (BOWL_CAP_M - 0.4 - 0.03) * (1.0 - _smooth((phi - a) / (b - a)))
+        dl = np.where(phi > b, 0.03 * (1.0 - _smooth((phi - b) / (BOWL_TUCK_M + 0.3))), dl)
+        return self.z(phi + dl, w)
+
+    def covers(self, x, y):
+        """Plan points whose deck field lies hidden under the cast rim or the wall mesh (the field's steep cells end a cell diagonal
+        inside the rim's outer edge; a cell centred up to 12 cm past the mesh's inner edge lies mostly under it)."""
+        phi = shape_phi(self.sh, x, y); return (phi > -BOWL_CAP_M) & (phi < self.d_band + 0.12)
+
+    def ds(self):
+        """Distances of the mesh's rings: the rim's outer edge, the rim, the vertical extension, the arc in ARC_STEP_DEG down to
+        BOWL_BAND_DEG."""
+        n = int(round((90.0 - BOWL_BAND_DEG) / ARC_STEP_DEG))
+        return [-BOWL_CAP_M, 0.0, self.e0] + [self.e0 + self.r * (1.0 - math.sin(math.radians(90.0 - ARC_STEP_DEG * k))) for k in range(1, n + 1)] \
+            + [self.d_band + BOWL_TUCK_M / 2.0, self.d_band + BOWL_TUCK_M]
+
+    def top_z(self, x, y):
+        phi = float(shape_phi(self.sh, x, y))
+        if not -BOWL_CAP_M - 1e-9 <= phi <= self.d_band + 1e-9:
+            return None
+        return self.h + BOWL_CAP_UP_M if phi <= 0.0 else float(self.z(phi, self.w(x, y)))
+
+
+def _loop_segments(shapes, loop):
+    """The loop cut at its corners (the hips): [points from one corner up to the next, end excluded]; no corners: one run from the
+    point furthest east."""
+    cs = corners(shapes, loop)
+    if not cs:
+        k = max(range(len(loop)), key=lambda i: loop[i][0]); return [loop[k:] + loop[:k]], []
+    idx = sorted(min(range(len(loop)), key=lambda i: math.hypot(loop[i][0] - cx, loop[i][1] - cy)) for cx, cy in cs)
+    return [(loop[a:b] if a < b else loop[a:] + loop[:b]) for a, b in zip(idx, idx[1:] + idx[:1])], [loop[i] for i in idx]
+
+
+def _resample(run, end, n):
+    """n points along the open run (then on to end) by arc length, the first one at run[0]."""
+    pts = np.array(list(run) + [end], float); s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
+    t = np.linspace(0.0, s[-1], n + 1)[:-1]
+    return np.stack([np.interp(t, s, pts[:, 0]), np.interp(t, s, pts[:, 1])], 1)
+
+
+def bowl_rings(shapes, ds, step=BOWL_STEP_M):
+    """Plan points of the outline moved d inwards for every d of ds, as an array (len(ds), N, 2): the same N points on every ring, the
+    hips (corners) at the same index on all rings, in between spaced evenly along each ring - so point i of every ring lies on one
+    cross-section of the wall."""
+    rim = outline_loop(shapes, 0.1); segs0, cs0 = _loop_segments(shapes, rim)
+    ns = [max(4, int(math.ceil((sum(math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(sg, sg[1:])) + 1e-9) / step))) for sg in segs0]
+    out = []
+    for d in ds:
+        sh = shrink(shapes, d); loop = outline_loop(sh, 0.1); segs, cs = _loop_segments(sh, loop)
+        if len(segs) != len(segs0):
+            raise ValueError("bowl_rings: the outline moved %.2f m in has %d hips, the rim %d" % (d, len(segs), len(segs0)))
+        if cs0:                                                   # start at the corner nearest the rim's first one
+            k = min(range(len(cs)), key=lambda i: math.hypot(cs[i][0] - cs0[0][0], cs[i][1] - cs0[0][1])); segs = segs[k:] + segs[:k]
+        out.append(np.concatenate([_resample(sg, segs[(j + 1) % len(segs)][0], n) for j, (sg, n) in enumerate(zip(segs, ns))]))
+    return np.array(out)
+
+
+def _offset_down(d, z, t):
+    """The profile (d inwards, z) offset by t to its right (into the body below the ride surface), mitred."""
+    P = np.stack([d, z], 1); D = np.diff(P, axis=0); D /= np.linalg.norm(D, axis=1)[:, None]; N = np.stack([D[:, 1], -D[:, 0]], 1)
+    out = [P[0] + t * N[0]]
+    for k in range(1, len(P) - 1):
+        m = N[k - 1] + N[k]; m /= np.linalg.norm(m); out.append(P[k] + t * m / max(float(np.dot(m, N[k])), 0.3))
+    out.append(P[-1] + t * N[-1]); return np.array(out)
+
+
+def bowl_wall_mesh(wall):
+    """Closed mesh of one bowl's steep wall and its cast rim: cross-sections along the outline (bowl_rings), top from the rim's outer
+    edge (BOWL_CAP_UP_M over the deck) over the vertical extension and the arc down to BOWL_BAND_DEG, BOWL_SHELL_M thick."""
+    ds = np.array(wall.ds()); R = bowl_rings(wall.sh, ds); K, N = R.shape[0], R.shape[1]
+    Z = wall.z(np.repeat(ds[:, None], N, 1), wall.w(R[:, :, 0], R[:, :, 1])); Z[ds <= 0.0] = wall.h + BOWL_CAP_UP_M
+    Z -= BOWL_TUCK_DZ_M * np.clip((ds - wall.d_band) / BOWL_TUCK_M, 0.0, 1.0)[:, None]      # the inner edge dips under the field
+    secs = []
+    for i in range(N):
+        bot = _offset_down(ds, Z[:, i], BOWL_SHELL_M)
+        bx = np.interp(bot[:, 0], ds, R[:, i, 0]); by = np.interp(bot[:, 0], ds, R[:, i, 1])
+        secs.append([(float(R[k, i, 0]), float(R[k, i, 1]), float(Z[k, i])) for k in range(K)] +
+                    [(float(bx[k]), float(by[k]), float(bot[k, 1])) for k in range(K - 1, -1, -1)])
+    m = _Mesh(*_sweep_loop(secs)); m.top_z = wall.top_z; m.bowl = wall.b["name"]
+    return m
+
+
+def _trim_up(zf, pts, max_deg=LINE_WALL_DEG, step=0.1, stop=None):
+    """The straight line pts (two points) from its start up to where it gets steeper than max_deg over 40 cm or stop(x, y) turns
+    true: [start, last point before that]."""
+    (ax, ay), (bx, by) = pts; n = max(1, int(math.ceil(math.hypot(bx - ax, by - ay) / step))); tn = math.tan(math.radians(max_deg))
+    kept, zs = [], []
+    for k in range(n + 1):
+        p = (ax + (bx - ax) * k / n, ay + (by - ay) * k / n)
+        if stop is not None and kept and stop(*p):
+            break
+        z = zf(*p)
+        if len(zs) >= 4 and abs(z - zs[-4]) > tn * 4 * step:
+            break
+        kept.append(p); zs.append(z)
+    return [kept[0], kept[-1]]
+
+
+def bowl_deck(size=(95.0, 70.0), h=5.5, wall_h=6.0, bowls=None, angle=SLOPE_MAX_DEG, bowl_angle=BOWL_ANGLE_DEG, cell=CELL_M):
     """Raised deck at h over the plan size (x east, y south from the north-west corner) with bowls sunk into it: banks down to the park
     floor along the east (+x) and south (+y) edges (a hip crease at their corner), smooth back walls wall_h tall on the north and west
-    edges (wallride). A bowl is a union of plan shapes; its wall is a ramp of its depth (radius RADIUS_PER_H x depth, up to angle) from
-    the floor to the rim, where the coping sits on the deck. Ride lines stay inside a bowl (around it, across it, up to the rim) or on
-    the deck, never over the coping; the launch out of a bowl's east rim lands on the flat deck behind it (deck_landings)."""
+    edges (wallride). A bowl is a union of plan shapes; its wall (_BowlWall) runs from the floor up to vertical at the rim, except the
+    escape at its east end (ESC_FULL_DEG round east), which reaches the deck at bowl_angle. The steep part is its own mesh along the outline (smooth where the
+    deck's grid would saw it), the deck field lies hidden below it; a cast rim BOWL_CAP_M wide carries the coping. Ride lines stay inside
+    a bowl up to LINE_WALL_DEG (above that: wallride and airs, as on the halfpipe) or on the deck, never over the coping; the launch
+    out of the escape lands on the flat deck behind it (deck_landings)."""
     X, Y = float(size[0]), float(size[1]); bowls = BOWLS if bowls is None else bowls
+    if bowl_angle != BOWL_ANGLE_DEG:
+        raise ValueError("bowl_deck: the escape angle is BOWL_ANGLE_DEG")
     bank = ramp_profile(h, None, angle); Lb = bank[-1][0]; bs, bz = [q[0] for q in bank], [q[1] for q in bank]
-    walls_prof = []
-    for b in bowls:
-        pr = ramp_profile(b["depth"], None, bowl_angle); walls_prof.append((pr[-1][0], [q[0] for q in pr], [q[1] for q in pr]))
+    W = [_BowlWall(b, h, X) for b in bowls]
 
     def fn(x, y):
         z = np.interp(np.minimum(X - x, Y - y), bs, bz)
-        for b, (Lw, ps, pz) in zip(bowls, walls_prof):
-            z = np.minimum(z, h - b["depth"] + np.interp(Lw - shape_phi(b["shapes"], x, y), ps, pz))
+        for wl in W:
+            z = np.minimum(z, wl.hidden(x, y))
+        return z
+
+    def surface(x, y):                                            # the ride surface itself (lines are traced on it)
+        z = float(np.interp(min(X - x, Y - y), bs, bz))
+        for wl in W:
+            phi, w, zw = wl.at(x, y); z = min(z, float(zw)) if phi > 0.0 else (z if phi < -BOWL_CAP_M else max(z, h + BOWL_CAP_UP_M))
         return z
 
     lines = [{"name": "beside-n", "pts": [(1.5, 1.1), (X - Lb - 1.0, 1.1)]},
@@ -852,32 +1025,36 @@ def bowl_deck(size=(95.0, 70.0), h=4.5, wall_h=6.0, bowls=None, angle=SLOPE_MAX_
              {"name": "corner", "pts": [(X + 1.5, Y + 1.5), (X - Lb - 2.0, Y - Lb - 2.0)]}]
     lines += [{"name": "up-e%.0f" % y, "pts": [(X + 1.5, y), (X - Lb - 2.0, y)]} for y in (10.0, 30.0, 50.0)]
     lines += [{"name": "up-s%.0f" % x, "pts": [(x, Y + 1.5), (x, Y - Lb - 2.0)]} for x in (45.0, 60.0)]
-    deck_landings = []; parts = []
-    for b, (Lw, _, _) in zip(bowls, walls_prof):
+    deck_landings = []; parts = []; meshes = []
+    for b, wl in zip(bowls, W):
         sh = b["shapes"]; n = b["name"]; loop = outline_loop(sh)
-        parts.append((coping(loop, h, b["coping"]), 0.0, False))
-        carve = outline_loop(shrink(sh, Lw / 2.0), 0.5)
+        parts.append((coping(loop, h + BOWL_CAP_UP_M, b["coping"]), 0.0, False)); meshes.append((bowl_wall_mesh(wl), 0.0, True))
+        stop = lambda x, y, sh=sh: float(shape_phi(sh, x, y)) < COPING_CLEAR_M
+        d_c = wl.e0 + wl.r * (1.0 - math.sin(math.radians(22.0)))      # carve: where the vertical wall has 22 deg
+        carve = outline_loop(shrink(sh, d_c), 0.5)
         lines.append({"name": n + "-carve", "pts": carve + carve[:1]})
         yl = b["launch_y"]; a, e = _inside_chord(sh, (-1.0, yl), (X + 1.0, yl), COPING_CLEAR_M)
-        lines.append({"name": n + "-across", "pts": [a, e]})
+        west = _trim_up(surface, [(wl.xm, yl), a], stop=stop)
+        lines.append({"name": n + "-across", "pts": [west[-1], e]})
         x_rim = _inside_chord(sh, (-1.0, yl), (X + 1.0, yl), 0.0)[1][0]
         deck_landings.append((x_rim + 0.5, x_rim + landing_length(0.0, bowl_angle), yl, DECK_LAND_W))
         c = sh[0][1]
         for tag, q in (("n", (c[0], -1.0)), ("s", (c[0], Y + 1.0))):
-            lines.append({"name": n + "-up-" + tag, "pts": [tuple(c), _inside_chord(sh, tuple(c), q, COPING_CLEAR_M)[1]]})
-        for k, (cx, cy) in enumerate(corners(sh, loop)):                 # along the hip creases up to the rim
-            end = _inside_chord(sh, tuple(c), (c[0] + 1.02 * (cx - c[0]), c[1] + 1.02 * (cy - c[1])), COPING_CLEAR_M)[1]
-            lines.append({"name": "%s-hip%d" % (n, k), "pts": [tuple(c), end]})
+            lines.append({"name": n + "-up-" + tag, "pts": _trim_up(surface, [tuple(c), q], stop=stop)})
+        for k, (cx, cy) in enumerate(corners(sh, loop)):                 # along the hip creases up the wall
+            q = (c[0] + 1.5 * (cx - c[0]), c[1] + 1.5 * (cy - c[1]))
+            lines.append({"name": "%s-hip%d" % (n, k), "pts": _trim_up(surface, [tuple(c), q], stop=stop)})
     walls = [{"name": "back-n", "x0": 0.0, "y0": 0.3, "x1": X - Lb, "y1": 0.3, "z0": h, "z1": h + wall_h},
              {"name": "back-w", "x0": 0.3, "y0": 0.0, "x1": 0.3, "y1": Y - Lb, "z0": h, "z1": h + wall_h}]
     parts += [(_box_part(0.0, -0.1, h - 0.3, X - Lb, 0.3, h + wall_h), 0.0, False),
               (_box_part(-0.1, 0.0, h - 0.3, 0.3, Y - Lb, h + wall_h), 0.0, False)]
     deck = HeightPiece("bowl_deck", fn, axis_nodes(X, cell, Lb + cell), axis_nodes(Y, cell, Lb + cell), vectorized=True)
-    c = Compound("bowl_deck", [(deck, 0.0, True)] + parts, lines, (), walls)
-    c.deck_landings = deck_landings; c.field = deck; c.h = h
-    # where the park's plates belong (surface_kit.dress_compound_concrete): the deck at h, outside every bowl's rim and behind the banks'
-    # tops; a plan distance (metres, positive on the deck), so the plates end on the rim and on the bank crest, not on cell rows
-    c.plates = lambda x, y: np.minimum(-np.max([shape_phi(b["shapes"], x, y) for b in bowls], axis=0),
+    deck.under = lambda x, y: np.any([wl.covers(x, y) for wl in W], axis=0)
+    c = Compound("bowl_deck", [(deck, 0.0, True)] + parts + meshes, lines, (), walls)
+    c.deck_landings = deck_landings; c.field = deck; c.h = h; c.bowl_walls = W; c.surface = surface
+    # where the park's plates belong (surface_kit.dress_compound_concrete): the deck at h, outside every bowl's cast rim and behind the
+    # banks' tops; a plan distance (metres, positive on the deck), so the plates end on the rim and on the bank crest, not on cell rows
+    c.plates = lambda x, y: np.minimum(-np.max([shape_phi(b["shapes"], x, y) for b in bowls], axis=0) - BOWL_CAP_M,
                                        np.minimum(X - np.asarray(x, float), Y - np.asarray(y, float)) - Lb)
     return c
 

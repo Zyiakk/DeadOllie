@@ -233,13 +233,41 @@ return float3(h, -0.15 * a * R);
 
 
 # ---- decals (tex_decals.py paints them, decay_layout.py places them, park_material.py makes one instance per motif) -------------------------
-G4 = lambda c, r, cols=1: (c / 4.0, r / 4.0, (c + cols) / 4.0, (r + 1) / 4.0)       # a cell of the 4 x 4 graffiti atlas (row 0 at the top)
+G4 = lambda c, r, cols=1, rows=1: (c / 4.0, r / 4.0, (c + cols) / 4.0, (r + rows) / 4.0)       # a cell of the 4 x 4 graffiti atlas (row 0 at the top)
 DECALS = {   # motif -> atlas (T_DO_<atlas>_D, _N, _M), cell (u0, v0, u1, v1), size in metres (width, height)
     "ThrowDead": ("Graffiti", G4(0, 0, 2), (4.0, 2.0)), "ThrowOllie": ("Graffiti", G4(2, 0, 2), (4.4, 2.2)),
     "ThrowSk8": ("Graffiti", G4(0, 1, 2), (3.6, 1.8)), "ThrowRip": ("Graffiti", G4(2, 1, 2), (3.0, 1.5)),
     "TagOllie": ("Graffiti", G4(0, 2), (1.4, 1.4)), "TagDead": ("Graffiti", G4(1, 2), (1.2, 1.2)), "TagSkate": ("Graffiti", G4(2, 2), (1.4, 1.4)),
     "TagRip": ("Graffiti", G4(3, 2), (1.0, 1.0)), "Skull": ("Graffiti", G4(0, 3), (1.2, 1.2)), "Arrow": ("Graffiti", G4(1, 3), (1.5, 1.5)),
-    "Crown": ("Graffiti", G4(2, 3), (1.0, 1.0)), "Eye": ("Graffiti", G4(3, 3), (1.2, 1.2)),
+    "Crown": ("Graffiti", G4(2, 3), (1.0, 1.0)), "Star": ("Graffiti", G4(3, 3), (1.2, 1.2)),
+    # 2026-12-16: second graffiti atlas (tex_decals.GRAFFITI_ATLASES)
+    "ThrowToxic": ("Graffiti2", G4(0, 0, 2), (4.2, 2.1)), "ThrowVoid": ("Graffiti2", G4(2, 0, 2), (3.6, 1.8)),
+    "ThrowGrind": ("Graffiti2", G4(0, 1, 2), (4.4, 2.2)), "ThrowZomb": ("Graffiti2", G4(2, 1, 2), (3.8, 1.9)),
+    "TagHex": ("Graffiti2", G4(0, 2), (1.1, 1.1)), "TagWax": ("Graffiti2", G4(1, 2), (1.2, 1.2)), "TagNofun": ("Graffiti2", G4(2, 2), (1.5, 1.5)),
+    "TagBonk": ("Graffiti2", G4(3, 2), (1.3, 1.3)), "Smiley": ("Graffiti2", G4(0, 3), (1.1, 1.1)), "Anarchy": ("Graffiti2", G4(1, 3), (1.2, 1.2)),
+    "Bolt": ("Graffiti2", G4(2, 3), (1.0, 1.0)), "Heart": ("Graffiti2", G4(3, 3), (0.9, 0.9)),
+    # atlases 3..5 (tex_decals.GRAFFITI_ATLASES): wide pieces over four cells (8 x 2 m), throw-ups, tags, symbols
+    "PieceAntidote": ("Graffiti3", G4(0, 0, 4), (8.0, 2.0)), "PieceBusted": ("Graffiti3", G4(0, 1, 4), (7.2, 1.8)),
+    "ThrowWreck": ("Graffiti3", G4(0, 2, 2), (3.8, 1.9)), "ThrowFakie": ("Graffiti3", G4(2, 2, 2), (3.6, 1.8)),
+    "TagGnar": ("Graffiti3", G4(0, 3), (1.2, 1.2)), "TagRad": ("Graffiti3", G4(1, 3), (1.0, 1.0)), "TagShred": ("Graffiti3", G4(2, 3), (1.4, 1.4)),
+    "TagZonk": ("Graffiti3", G4(3, 3), (1.2, 1.2)),
+    "PieceStaydead": ("Graffiti4", G4(0, 0, 4), (8.0, 2.0)), "PieceStreetlife": ("Graffiti4", G4(0, 1, 4), (8.8, 2.2)),
+    "ThrowHaze": ("Graffiti4", G4(0, 2, 2), (3.4, 1.7)), "ThrowMosh": ("Graffiti4", G4(2, 2, 2), (3.6, 1.8)),
+    "Spiral": ("Graffiti4", G4(0, 3), (1.1, 1.1)), "Bomb": ("Graffiti4", G4(1, 3), (1.0, 1.0)), "Flame": ("Graffiti4", G4(2, 3), (1.2, 1.2)),
+    "Diamond": ("Graffiti4", G4(3, 3), (1.0, 1.0)),
+    "PieceNomercy": ("Graffiti5", G4(0, 0, 4), (7.6, 1.9)), "PieceGraveyard": ("Graffiti5", G4(0, 1, 4), (8.4, 2.1)),
+    "TagKrank": ("Graffiti5", G4(0, 2), (1.4, 1.4)), "TagVex": ("Graffiti5", G4(1, 2), (1.0, 1.0)), "TagMob": ("Graffiti5", G4(2, 2), (1.1, 1.1)),
+    "TagDoom": ("Graffiti5", G4(3, 2), (1.2, 1.2)), "Sun": ("Graffiti5", G4(0, 3), (1.2, 1.2)), "Ghost": ("Graffiti5", G4(1, 3), (1.0, 1.0)),
+    "Splat": ("Graffiti5", G4(2, 3), (1.0, 1.0)), "Board": ("Graffiti5", G4(3, 3), (1.1, 1.1)),
+    # 2026-12-16 the user's slogans and doodles (tex_decals GRAFFITI_ATLASES Graffiti6..8)
+    "SlogEnd": ("Graffiti6", G4(0, 0, 4), (8.0, 2.0)), "SlogNoGods": ("Graffiti6", G4(0, 1, 4), (8.0, 2.0)),
+    "SlogEatThis": ("Graffiti6", G4(0, 2, 2), (4.0, 2.0)), "SlogStillSkating": ("Graffiti6", G4(2, 2, 2), (4.0, 2.0)),
+    "SlogWalk": ("Graffiti6", G4(0, 3, 2), (4.0, 2.0)), "SlogQuarantine": ("Graffiti6", G4(2, 3, 2), (4.0, 2.0)),
+    "SlogBiohazard": ("Graffiti7", G4(0, 0, 4), (8.0, 2.0)), "SlogLooters": ("Graffiti7", G4(0, 1, 4), (8.0, 2.0)),
+    "SlogSession": ("Graffiti7", G4(0, 2, 2), (4.0, 2.0)), "SlogTooFast": ("Graffiti7", G4(2, 2, 2), (4.0, 2.0)),
+    "SlogDontOpen": ("Graffiti7", G4(0, 3, 4), (7.2, 1.8)),
+    "XCode": ("Graffiti8", G4(0, 0, 2, 2), (2.4, 2.4)), "SkullCap": ("Graffiti8", G4(2, 0, 2, 2), (2.2, 2.2)),
+    "ZombieHand": ("Graffiti8", G4(0, 2, 2, 2), (2.2, 2.2)), "KillTally": ("Graffiti8", G4(2, 2, 2, 2), (2.4, 2.4)),
     "CrackNet": ("Cracks", (0.0, 0.0, 0.5, 0.5), (3.0, 3.0)), "CrackLong": ("Cracks", (0.5, 0.0, 1.0, 0.5), (4.0, 4.0)),
     "Crazing": ("Cracks", (0.0, 0.5, 0.5, 1.0), (2.5, 2.5)), "Spall": ("Cracks", (0.5, 0.5, 1.0, 1.0), (0.8, 0.8)),
     "Oil": ("Stains", (0.0, 0.0, 0.5, 0.5), (1.6, 1.6)), "RustStreak": ("Stains", (0.5, 0.0, 1.0, 0.5), (0.8, 2.0)),
@@ -247,7 +275,7 @@ DECALS = {   # motif -> atlas (T_DO_<atlas>_D, _N, _M), cell (u0, v0, u1, v1), s
     "Leaves1": ("Leaves", (0.0, 0.0, 0.5, 0.5), (2.0, 2.0)), "Leaves2": ("Leaves", (0.5, 0.0, 1.0, 0.5), (2.5, 2.5)),
     "Leaves3": ("Leaves", (0.0, 0.5, 0.5, 1.0), (1.5, 1.5)), "Leaves4": ("Leaves", (0.5, 0.5, 1.0, 1.0), (3.0, 3.0)),
 }
-ATLASES = {"Graffiti": ("D",), "Cracks": ("D", "N", "M"), "Stains": ("D", "M"), "Leaves": ("D", "N")}     # maps per atlas
+ATLASES = {"Graffiti": ("D",), "Graffiti2": ("D",), "Graffiti3": ("D",), "Graffiti4": ("D",), "Graffiti5": ("D",), "Graffiti6": ("D",), "Graffiti7": ("D",), "Graffiti8": ("D",), "Cracks": ("D", "N", "M"), "Stains": ("D", "M"), "Leaves": ("D", "N")}     # maps per atlas
 PAINT = {"PaintWhite": (0.85, 0.85, 0.82), "PaintYellow": (0.85, 0.65, 0.10)}                            # road paint (T_DO_Paint_D)
 DECAL_TEXTURES = sorted(["T_DO_%s_%s" % (a, m) for a, ms in ATLASES.items() for m in ms] + ["T_DO_Paint_D", "T_DO_Flat_N", "T_DO_Flat_M"])
 DECAL_ATLAS = "M_DO_DecalAtlas"           # master: atlas rect U0 V0 U1 V1, FlipU, FlipV, Rough, Opacity; textures D, N, M as parameters

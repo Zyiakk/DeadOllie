@@ -153,7 +153,7 @@ def test_decal_tables():
         cell = d[int(v0 * n):int(v1 * n), int(u0 * n):int(u1 * n), 3]
         assert cell.mean() > 0.005, motif                                         # something painted in every cell
         assert 0 <= u0 < u1 <= 1 and 0 <= v0 < v1 <= 1 and w > 0 and h > 0
-        assert abs((u1 - u0) / (v1 - v0) - w / h) < 0.05 or atlas != "Graffiti", motif     # the motif keeps its proportions
+        assert abs((u1 - u0) / (v1 - v0) - w / h) < 0.05 or not atlas.startswith("Graffiti"), motif     # the motif keeps its proportions
 
 
 def test_throwup_letters_stay_apart():
@@ -456,3 +456,14 @@ def test_beige_is_clearly_beige():
     r, g, b = MAT.PARK_TONES["beige"]
     assert r > g > b and r - b >= MAT.BEIGE_RB_MIN and b / r < 2.0 / 3.0
     gr, gg, gb = MAT.PARK_TONES["grey"]; assert gr == gg and gr - gb < 0.02
+
+
+def test_graffiti_rules():
+    """User 2026-12-16: fat painted pieces only (no line tags), no sparkles, no religious symbols (eye, cross, peace sign, moon, triangle)."""
+    import tex_decals as TD
+    assert all(st["sparks"] == 0 for st in TD.STYLES.values())
+    kinds = [e[0] for rows in TD.GRAFFITI_ATLASES.values() for row in rows for e in row]
+    assert set(kinds) <= set(TD.STYLES) | {"sym", "slogan", "doodle"}
+    syms = {e[1][0] for rows in TD.GRAFFITI_ATLASES.values() for row in rows for e in row if e[0] == "sym"}
+    assert not syms & {"eye", "cross", "peace", "moon", "triangle", "target"}
+    assert not {"Eye", "Cross", "Peace", "Moon", "Triangle", "Target"} & set(MAT.DECALS)
