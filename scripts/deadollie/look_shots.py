@@ -8,10 +8,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import env_kit as E
 import sky_data
 
+PIECES = ["PieceAntidote", "PieceBusted", "PieceStaydead", "PieceStreetlife", "PieceNomercy", "PieceGraveyard"]   # the wide ones
 DECAL_KINDS = ["ThrowDead", "ThrowOllie", "ThrowSk8", "TagOllie", "Skull", "RustStreak", "CrackNet", "CrackLong", "Spall", "Crazing", "Oil",
-               "Damp", "Leaves2", "Arrow"]
+               "Damp", "Leaves2", "Arrow", "ThrowToxic", "Smiley"] + PIECES
 PROP_KINDS = ["PropFencePanel", "PropPalletStack6", "PropTyreStack4", "PropRubble1", "PropDrumRed", "PropBlocks", "WeedTall", "WeedGrass"]
-LATE = {"ThrowDead", "CrackNet", "PropFencePanel"}            # also at dusk and at night
+LATE = {"ThrowDead", "CrackNet", "PropFencePanel"} | set(PIECES)            # also at dusk and at night (graffiti: whichever is placed)
 TODS = {"": sky_data.START_TOD, "_dusk": 0.76, "_night": 0.9}
 
 

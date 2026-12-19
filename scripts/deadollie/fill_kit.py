@@ -148,7 +148,7 @@ def fountain(r=3.2, rim_h=0.45, rim_w=0.4, floor_z=0.1, seed=0):
     return c
 
 
-def shelter(length=6.0, depth=3.0, h_front=2.9, h_back=2.5, racks=5):
+def shelter(length=6.0, depth=3.0, h_front=2.9, h_back=2.5, racks=5, seat=True, gap=True):
     """A shelter (since stage 6b part of the bus stops on the street, bus_stop; no kind of its own): four steel posts, a sloping roof of steel sheet (slot Plate) falling to the back (+y), a back wall of boards
     (slot Wood) with a gap, a bench under it; a bike rack of `racks` steel hoops beside it (+x end). Obstacle."""
     out = []; hx, hy = length / 2.0, depth / 2.0
@@ -158,15 +158,39 @@ def shelter(length=6.0, depth=3.0, h_front=2.9, h_back=2.5, racks=5):
     zr = lambda y: h_front + (h_back - h_front) * (y + hy) / depth
     c = [(-hx - 0.2, -hy - 0.3, zr(-hy - 0.3)), (hx + 0.2, -hy - 0.3, zr(-hy - 0.3)), (hx + 0.2, hy + 0.2, zr(hy + 0.2)), (-hx - 0.2, hy + 0.2, zr(hy + 0.2))]
     out.append(hexa(c + [(x, y, z + 0.06) for x, y, z in c], "Plate"))
-    for x0, x1 in ((-hx + 0.15, -0.6), (0.4, hx - 0.15)):                                            # boards, one missing in the middle
+    for x0, x1 in ((-hx + 0.15, -0.6), (0.4, hx - 0.15)) if gap else ((-hx + 0.15, hx - 0.15),):     # boards, one missing in the middle
         out.append(box(x0, hy - 0.08, 0.3, x1, hy - 0.04, h_back - 0.15, "Wood", 0.01))
-    out += [placed(m, 0.0, hy - 0.75, 0.0) for m in bench(length - 1.4, False, (1,))]
+    if seat: out += [placed(m, 0.0, hy - 0.75, 0.0) for m in bench(length - 1.4, False, (1,))]
     for k in range(racks):                                                                            # bike rack: hoops on a floor rail
         x = hx + 1.2 + 0.7 * k
         out += [tube((x, -0.3, -0.1), (x, -0.3, 0.8), 0.025, "Steel", 6), tube((x, 0.3, -0.1), (x, 0.3, 0.8), 0.025, "Steel", 6),
                 tube((x, -0.3, 0.8), (x, 0.3, 0.8), 0.025, "Steel", 6)]
-    out.append(box(hx + 1.0, -0.36, 0.0, hx + 1.4 + 0.7 * (racks - 1), -0.24, 0.05, "Steel", 0.01))
+    if racks: out.append(box(hx + 1.0, -0.36, 0.0, hx + 1.4 + 0.7 * (racks - 1), -0.24, 0.05, "Steel", 0.01))
     return Compound("shelter", [(m, 0.0, False) for m in out])
+
+
+SCOOTER_PITCH = 1.5         # scooter shelter: bay width (a kick scooter's bar is about 0.6 m wide)
+
+
+def scooter_shelter(bays=5, pitch=SCOOTER_PITCH, depth=3.0):
+    """Scooter shelter (vehicle spots, 2026-12-16): the shelter without bench and bike rack, bays x pitch + 0.5 m long, open towards -y;
+    yellow floor stripes between the bays (5 mm, slot SignYellow) and a wheel stop at the back of each bay (Curb). `.spots`: per bay
+    (x, y, z, roll, pitch, yaw) on its floor (z GROUND_ABOVE_M), nose towards -y (out of the open side). Obstacle."""
+    import vehicle_spots as VS
+    length = bays * pitch + 0.5; hy = depth / 2.0
+    out = [m for m, _, _ in shelter(length, depth, racks=0, seat=False, gap=False).parts]
+    zr = lambda y: 2.9 + (2.5 - 2.9) * (y + hy) / depth                      # the roof's underside over y (shelter's h_front, h_back)
+    for sx in (-1.0, 1.0):                                                   # side walls of boards from the back to 0.6 m short of the front
+        x = sx * (length / 2.0 - 0.06)
+        out.append(box(x - 0.02, -hy + 0.6, 0.3, x + 0.02, hy - 0.08, zr(-hy + 0.6) - 0.35, "Wood", 0.01))
+    xs = [(k - (bays - 1) / 2.0) * pitch for k in range(bays)]
+    for x in [xs[0] - pitch / 2.0] + [x + pitch / 2.0 for x in xs]:
+        out.append(box(x - 0.04, -hy + 0.2, 0.0, x + 0.04, hy - 0.3, 0.005, "SignYellow", 0.001))
+    for x in xs:
+        out.append(box(x - 0.35, hy - 0.45, 0.0, x + 0.35, hy - 0.3, 0.1, "Curb", 0.02))
+    sh = Compound("scooter_shelter", [(m, 0.0, False) for m in out])
+    sh.spots = [(x, -0.1, VS.GROUND_ABOVE_M, 0.0, 0.0, -90.0) for x in xs]
+    return sh
 
 
 STOP_SIGN_R = 0.22          # bus stop sign: a yellow disc with a green rim and a green H (German style), on a pole
@@ -290,9 +314,50 @@ def seating_steps(length=12.0, steps=3, rise=0.4, depth=1.3, seed=0):
     return Compound("seating_steps", out)
 
 
+# ---- board rack (vehicle spots, 2026-12-16) ----------------------------------------------------------------------------------------
+
+RACK_PITCH = 0.3           # board rack: slots this far apart along the wall
+RACK_CENTRE_Z = 1.25       # ... a hanging board's centre over the floor
+RACK_AIR_M = 0.02          # ... air between the boards' kick tips (their grip side) and the planks (schema: 1-2 cm)
+RACK_BATTEN_M = 0.03       # ... the battens on the wall, the planks on them: the planks' face lies 2 * this off the wall
+RACK_PLANK_Z = ((-0.51, -0.37), (0.27, 0.43))    # ... the two planks, z relative to the boards' centre (behind tail and nose tips)
+HOOK_R = 0.012             # ... hook tube radius
+
+
+def board_rack(slots=5, pitch=RACK_PITCH, centre_z=RACK_CENTRE_Z, air=RACK_AIR_M):
+    """A wall rack for skateboards (the snack bar sells them): two raw wooden planks on two battens against a wall, a pair of steel
+    J-hooks per slot that come out of the lower plank under the boards' tails and rise to just under the tail truck's hanger (so a
+    board hangs on its axle, grip to the wall, picture to the room, nose up). Frame: x along the wall (slots centred on x 0), the wall
+    face at y 0 behind (+y), the room at -y, z up from the floor. Obstacle. .spots: the boards' centres and rotations (x, y, z, roll,
+    pitch, yaw) per slot, schema Pose=Rack: X (nose) up, Z (grip) into the wall, air from the kick tips to the planks. Board sizes
+    from vehicle_spots (numbers, no asset of a vehicle mod). Looks complete empty: planks, battens, bolts and hooks."""
+    import vehicle_spots as VS
+    half = (slots - 1) * pitch / 2.0 + pitch / 2.0 + 0.05; t = RACK_BATTEN_M; face = -2.0 * t
+    yc = face - air - VS.BOARD_H / 2.0                                         # the boards' centre line: half a board in front of the air
+    y_axle = face - air - (VS.BOARD_H - VS.BOARD_AXLE_Z)                       # the tail axle's line
+    z_arm = centre_z - VS.BOARD_L / 2.0 - 0.03                                 # hooks start under the tails ...
+    z_tip = centre_z - VS.BOARD_AXLE_X - 0.025                                 # ... and end just under the hanger
+    (pa0, pa1), (pb0, pb1) = RACK_PLANK_Z
+    parts = [box(-half, face, centre_z + z0, half, -t, centre_z + z1, "Wood", 0.008) for z0, z1 in ((pa0, pa1), (pb0, pb1))]
+    for xb in (-half + 0.08, half - 0.13):
+        parts.append(box(xb, -t, centre_z + pa0 - 0.06, xb + 0.05, 0.0, centre_z + pb1 + 0.06, "Wood", 0.006))
+        for z0, z1 in ((pa0, pa1), (pb0, pb1)):                                # coach bolt heads through plank and batten
+            parts.append(box(xb + 0.01, face - 0.008, centre_z + (z0 + z1) / 2 - 0.015, xb + 0.04, face, centre_z + (z0 + z1) / 2 + 0.015, "Steel", 0.003))
+    spots = []
+    for k in range(slots):
+        xs = (k - (slots - 1) / 2.0) * pitch
+        for dx in (-0.05, 0.05):
+            parts += [tube((xs + dx, face + 0.005, z_arm), (xs + dx, y_axle - HOOK_R, z_arm), HOOK_R, "Steel", 8),
+                      tube((xs + dx, y_axle, z_arm - HOOK_R), (xs + dx, y_axle, z_tip), HOOK_R, "Steel", 8)]
+        spots.append((xs, yc, centre_z, 0.0, 90.0, -90.0))
+    c = Compound("board_rack", [(m, 0.0, False) for m in parts])
+    c.spots = spots; c.plank_face_y = face; c.hook_tip_z = z_tip; c.axle_y = y_axle
+    return c
+
+
 FILL_KINDS = {"grind_box": grind_box, "bench_ledge": bench_ledge, "curb": curb, "planter_court": planter_court, "fountain": fountain,
-              "picnic": picnic, "container": container, "tree_row": tree_row, "seating_steps": seating_steps}
+              "picnic": picnic, "container": container, "tree_row": tree_row, "seating_steps": seating_steps, "board_rack": board_rack}
 RIDDEN_KINDS = {"grind_box", "bench_ledge", "curb"}
-OBSTACLE_KINDS = {"planter_court", "fountain", "picnic", "container", "tree_row", "seating_steps"}
+OBSTACLE_KINDS = {"planter_court", "fountain", "picnic", "container", "tree_row", "seating_steps", "board_rack"}
 BED_KINDS = {"planter_court", "fountain"}          # carry .bed (x0, y0, x1, y1, z of the soil or basin floor): weeds grow there
 K.KINDS.update(FILL_KINDS)

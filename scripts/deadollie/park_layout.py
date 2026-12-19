@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import park_kit as K
 import env_kit as E
 import fill_kit as FX
+import vehicle_spots as VS
 
 MARGIN_M = 1.0       # free space between two pieces
 BORDER_M = 2.0       # pieces, lines and landings stay this far inside the map border
@@ -59,7 +60,69 @@ def build(layout):
             "deck_landings": [rect(x, y, yaw, x0, yc - hw, x1, yc + hw) for x0, x1, yc, hw in getattr(p, "deck_landings", ())],
             "walls": [dict(w, **dict(zip(("x0", "y0"), to_world(x, y, yaw, w["x0"], w["y0"]))),
                            **dict(zip(("x1", "y1"), to_world(x, y, yaw, w["x1"], w["y1"])))) for w in p.walls]})
+        for s in getattr(p, "spots", ()):                                    # vehicle spots a piece carries (the terrace's board rack)
+            out.setdefault("spots", []).append(dict(s, at=VS.to_world(s["at"], x, y, yaw), host=e["id"]))
+        for r in getattr(p, "racks", ()):                                    # racks: footprint and the clear zone in front (room side)
+            rx, ry, ryaw = r["at"]; wx, wy = to_world(x, y, yaw, rx, ry); wyaw = yaw + ryaw; x0, y0, x1, y1 = r["foot"]
+            C = FX.FILL_CLEAR_M
+            out.setdefault("racks", []).append({"host": e["id"], "foot": rect(wx, wy, wyaw, x0, y0, x1, y1),
+                                                "zone": rect(wx, wy, wyaw, x0 - C, y0 - C, x1 + C, 0.0)})
+    for k, v in enumerate(layout.get("vehicle_spots", [])):                  # boards lying on the floor: the floor under them found here
+        z = floor_at(out, v["x"], v["y"])
+        out.setdefault("spots", []).append({"pose": v["pose"], "at": (v["x"], v["y"], (z if z is not None else 0.0) + VS.GROUND_ABOVE_M,
+                                            0.0, 0.0, float(v.get("yaw", 0.0))), "floor": z,
+                                            "tags": VS.tags(v["mod"], v["pose"], **v.get("tags", {})), "host": None})
+    out.setdefault("spots", []); out.setdefault("racks", [])
+    for s in out["spots"]:                                                   # standing vehicles a piece carries (the shelter's scooters)
+        if s["pose"] != "Rack" and "floor" not in s:
+            s["floor"] = floor_at(out, s["at"][0], s["at"][1])
+    for k, s in enumerate(out["spots"]):
+        s["name"] = "DO_Spot_%d" % (k + 1)
     return out
+
+
+def floor_at(park, x, y):
+    """Height of the highest ridden surface of any piece at world (x, y), None where there is none."""
+    zs = []
+    for p in park["pieces"]:
+        if p["kind"] == "backdrop" or p["kind"] in E.SCENERY: continue      # the ground counts (the park floor)
+        c, s = math.cos(math.radians(p["yaw"])), math.sin(math.radians(p["yaw"])); dx, dy = x - p["x"], y - p["y"]
+        z = _piece(p["kind"], json.dumps(p["p"], sort_keys=True)).top_z(c * dx + s * dy, -s * dx + c * dy)
+        if z is not None: zs.append(z)
+    return max(zs) if zs else None
+
+
+def spot_problems(park):
+    """Vehicle spots and racks (vehicle_spots, schema v1): tags by the schema, unique names and Ids; a rack's zone in front of it
+    (FILL_CLEAR_M out to the sides and into the room, the wall behind shields the rest) and a lying board grown by FILL_CLEAR_M keep
+    off every line and landing; lying boards have a floor and stand on no other piece."""
+    msgs = []; solid = [p for p in park["pieces"] if p["kind"] not in E.OUTSIDE]
+    names = [s["name"] for s in park["spots"]]; ids = [VS.tag_value(s["tags"], "Id") for s in park["spots"]]
+    msgs += ["duplicate spot name %s" % n for n in sorted(set(names)) if names.count(n) > 1]
+    msgs += ["duplicate spot Id %s" % i for i in sorted(set(i for i in ids if i)) if ids.count(i) > 1]
+    zones = [("rack on %s" % r["host"], r["zone"]) for r in park["racks"]]
+    for s in park["spots"]:
+        msgs += ["%s: %s" % (s["name"], m) for m in VS.tag_problems(s["tags"])]
+        if s["pose"] != "Rack":
+            x, y, z, _, _, yaw = s["at"]
+            if s.get("floor") is None: msgs.append("%s: no floor under it" % s["name"]); continue
+            if not 0.0 < z - s["floor"] <= VS.GROUND_MAX_M: msgs.append("%s: %.2f m over its floor" % (s["name"], z - s["floor"]))
+            zones.append((s["name"], VS.board_quad(x, y, yaw, FX.FILL_CLEAR_M)))
+            q = VS.board_quad(x, y, yaw)
+            for b in solid:
+                if b["kind"] not in E.SCENERY and floor_at({"pieces": [b]}, x, y) != s["floor"] and overlap(q, b["footprint"]):
+                    msgs.append("%s lies on %s" % (s["name"], b["id"]))
+    B = park["bounds_half_m"] - BORDER_M
+    for r in park["racks"]:
+        if not all(abs(px) <= B and abs(py) <= B for px, py in r["foot"]): msgs.append("rack on %s outside the border" % r["host"])
+    for name, zone in zones:
+        zb = _box(zone)
+        for b in solid:
+            if any(overlap(zone, q) for q in b["landings"] + b.get("deck_landings", [])):
+                msgs.append("%s in a landing of %s" % (name, b["id"]))
+            if any(_boxes_meet(zb, _box(l["pts"])) and any(_inside(pt, zone) for pt in _samples(l["pts"])) for l in b["lines"]):
+                msgs.append("%s within %.1f m of a line of %s" % (name, FX.FILL_CLEAR_M, b["id"]))
+    return msgs
 
 
 def _grown(quad, m):
@@ -147,14 +210,14 @@ def problems(park):
 def main(layout_path, out_dir):
     with open(layout_path) as f:
         park = build(json.load(f))
-    msgs = problems(park); dst = os.path.join(out_dir, "park.json")
+    msgs = problems(park) + spot_problems(park); dst = os.path.join(out_dir, "park.json")
     if msgs:
         if os.path.exists(dst): os.remove(dst)                                  # no stale park.json for the next steps
         sys.exit("park_layout: " + "; ".join(msgs))
     os.makedirs(out_dir, exist_ok=True)
     with open(dst, "w") as f:
         json.dump(park, f, indent=1)
-    print("park_layout: %d pieces -> %s" % (len(park["pieces"]), dst))
+    print("park_layout: %d pieces, %d vehicle spots -> %s" % (len(park["pieces"]), len(park["spots"]), dst))
 
 
 if __name__ == "__main__":

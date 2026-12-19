@@ -258,14 +258,14 @@ def test_rim_fills_the_border_strip():
 
 # --- slots ---
 
-@pytest.mark.parametrize("kind", ["terrace", "stair_flight", "street", "embankment", "berm", "backdrop", "rim"])
+@pytest.mark.parametrize("kind", ["terrace", "stair_flight", "scooter_shelter", "street", "embankment", "berm", "backdrop", "rim"])
 def test_every_slot_is_a_material(kind):
     p = K.make(kind, {})
     assert len(p.mats) == len(p.tris) and set(p.mats) <= set(MAT.SLOTS), set(p.mats) - set(MAT.SLOTS)
 
 
 def test_kinds_registered():
-    assert set(E.ENV_KINDS) == {"terrace", "stair_flight", "street", "embankment", "berm", "backdrop", "rim"} and set(E.ENV_KINDS) <= set(K.KINDS)
+    assert set(E.ENV_KINDS) == {"terrace", "stair_flight", "scooter_shelter", "street", "embankment", "berm", "backdrop", "rim"} and set(E.ENV_KINDS) <= set(K.KINDS)
     assert E.SCENERY == {"berm", "backdrop", "rim"} and E.OUTSIDE == {"ground", "backdrop"}
 
 
@@ -280,3 +280,13 @@ def test_ground_ring_faces_up():
             assert n[2] > 0
         else:
             assert n[0] * c[0] + n[1] * c[1] < 0
+
+
+def test_parapets_not_flush_with_the_bar_walls():
+    """2026-12-16 (user: the roof edge over SNACKS flickered): the parapets reach over the walls' planes, no face shares a wall's plane."""
+    p = E.terrace(); bx0, by0, bx1, by1 = E.TERRACE["bar"]; zr = E.UPPER_Z + E.TERRACE["bar_h"]
+    par = [np.asarray(m.verts) for m, _, ridden in p.parts if not ridden and np.asarray(m.verts)[:, 2].max() > zr + 0.2]
+    assert len(par) == 2
+    for v in par:
+        assert v[:, 0].min() <= bx0 - 0.015 and v[:, 0].max() <= bx1 - 0.015                  # proud in the west, short of the terrace edge
+        assert v[:, 1].min() <= by0 - 0.015 or v[:, 1].max() >= by1 + 0.015

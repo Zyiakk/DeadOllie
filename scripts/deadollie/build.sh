@@ -10,6 +10,18 @@ rm -rf "$COOKED_WIN/Mod/$MOD" "$COOKED_WIN/Mod/$PAK"
 grep -qE "Success - 0 error\(s\)" "$H/cook.log" || { echo "cook: no 'Success - 0 error(s)' in $H/cook.log"; tail -5 "$H/cook.log"; exit 1; }
 COOKED="$COOKED_WIN"
 ls "$COOKED/Mod/$MOD/$MOD".u* >/dev/null 2>&1 || { echo "cook: missing $MOD"; exit 1; }
+# vehicle spots (vehicle_spots.py): the cooked map carries TargetPoint exports and every tag of park.json in its names, and nothing of a
+# vehicle mod (no import, no string of /Game/Mod/DeadSk8 or /Game/Mod/JodisScoot in any cooked file of the map's folder)
+python3 - "$COOKED/Mod/$MOD" "$H/park/park.json" <<'PYEOF' || exit 1
+import glob, json, sys
+d, park = sys.argv[1], json.load(open(sys.argv[2])); data = {f: open(f, "rb").read() for f in glob.glob(d + "/**/*.u*", recursive=True)}
+m = b"".join(v for f, v in data.items() if f.endswith(("/DeadOllie.umap", "/DeadOllie.uexp")))
+bad = [f for f, v in data.items() for mod in ("DeadSk8", "JodisScoot") if ("/Game/Mod/" + mod).encode() in v]
+want = sorted({t for s in park.get("spots", []) for t in s["tags"]}); miss = [t for t in want if t.encode() not in m]
+if bad or miss or (want and b"TargetPoint" not in m):
+    print("spots: vehicle mod paths in %s, tags missing %s, TargetPoint %s" % (bad, miss, b"TargetPoint" in m)); sys.exit(1)
+print("SPOTS OK: %d spots, %d tag names in the cooked map, TargetPoint present, no vehicle mod path" % (len(park.get("spots", [])), len(want)))
+PYEOF
 python3 "$(dirname "$0")/leveltable_build.py" "$COOKED" "$PAK"
 for f in TKA_Mod_Table Mod_LevelTable; do
   ls "$COOKED/Mod/$PAK/$f".u* >/dev/null 2>&1 || { echo "tables: missing $PAK/$f"; exit 1; }; done

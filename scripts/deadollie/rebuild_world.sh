@@ -1,7 +1,7 @@
 #!/bin/bash
 # Rebuilds the Dead Ollie map from the generators in order and stops at the first failure.
 # Usage: scripts/deadollie/rebuild_world.sh [--no-deploy]   (build.sh gets the flag). DO_LAYOUT picks another layout (default: the park, layouts/park.json).
-# Needs: the game closed, build/venv (numpy, Pillow, pytest), blender. Waits while another editor/cook run uses the kit.
+# Needs: the game closed, build/venv (numpy, Pillow, pytest, pytest-xdist), blender. Waits while another editor/cook run uses the kit.
 set -eo pipefail; source "$(dirname "$0")/../../config.sh"; source "$(dirname "$0")/kitwait.sh"
 S="$W/scripts/deadollie"; H="$BUILD/deadollie"; PY="$BUILD/venv/bin/python"; [ -x "$PY" ] || PY=python3
 LAYOUT="${DO_LAYOUT:-$S/layouts/park.json}"; KC="$(dirname "$UPROJECT")/Content"
@@ -17,7 +17,7 @@ bpgen() {   # bpgen <manifest> <raw log>   (as Zahara Exile's rebuild_world.sh)
   ! grep -qE "errors=[1-9]|warnings=[1-9]|LogBlueprint: Error" "$2" || { echo "BPGen: errors or warnings in $2" >&2; exit 1; }
 }
 mkdir -p "$H"
-step "1 tests";            "$PY" -m pytest -q "$W/tests"
+step "1 tests";            "$PY" -m pytest -q -n "${DO_TEST_WORKERS:-10}" --basetemp="$H/pytest-tmp" "$W/tests"   # parallel, temp off /tmp (RAM)
 step "2 textures";         "$PY" "$S/gen_textures.py"
 step "3 layout";           "$PY" "$S/park_layout.py" "$LAYOUT" "$H/park"
 step "3b plants";          "$PY" "$S/veg_layout.py" "$H/park/park.json" "$H/veg"

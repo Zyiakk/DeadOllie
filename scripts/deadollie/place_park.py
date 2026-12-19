@@ -13,7 +13,7 @@ SLOPE_MAX_DEG = 35.0           # park_kit.SLOPE_MAX_DEG
 LANDING_MAX_DEG = 5.0
 ELS = unreal.EditorLoadingAndSavingUtils; EL = unreal.EditorLevelLibrary; SL = unreal.SystemLibrary
 world = ELS.load_map(MAP)
-pieces = json.load(open(PARK))["pieces"]
+park = json.load(open(PARK)); pieces = park["pieces"]
 for a in EL.get_all_level_actors():
     if a.get_actor_label().startswith("DO_Park_"): EL.destroy_actor(a)
 for p in pieces:
@@ -69,6 +69,17 @@ for p in pieces:
                     h = down((ax + u * (bx - ax) + v * (dx - ax)) * 100.0, (ay + u * (by - ay) + v * (dy - ay)) * 100.0)
                     if h is None or h[2] != want or math.degrees(math.acos(max(-1.0, min(1.0, h[1])))) > LANDING_MAX_DEG:
                         bad.append((p["id"], kind, s, v, h)); break
+# vehicle spots lying on the floor (Pose Ground): the vehicle mod traces from 50 cm over the point to 300 cm under it; the hit must be the
+# floor the layout found (vehicle_spots.GROUND_ABOVE_M under the point), flat; a rack's hooks hold the board in the air (no trace)
+for sp in park.get("spots", []):
+    if sp["pose"] == "Rack": continue
+    x, y, z = (v * 100.0 for v in sp["at"][:3])
+    h = SL.line_trace_single(world, unreal.Vector(x, y, z + 50.0), unreal.Vector(x, y, z - 300.0), unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, [],
+                             unreal.DrawDebugTrace.NONE, True)
+    t = h.to_tuple() if h else None
+    unreal.log_warning("EDTEST SPOT %s floor %s" % (sp["name"], (round(t[4].z, 1), round(t[7].z, 3), t[9].get_actor_label() if t[9] else "?") if t else None))
+    if not t or abs(t[4].z - sp["floor"] * 100.0) > 3.0 or t[7].z < math.cos(math.radians(LANDING_MAX_DEG)):
+        bad.append((sp["name"], "spot floor", t[4].z if t else None))
 if bad:
     unreal.log_error("EDTEST FAIL park probe: %s" % bad[:20]); raise SystemExit(1)
 ELS.save_packages([world.get_outer()], False)

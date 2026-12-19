@@ -47,8 +47,24 @@ NO_FLOOR_DECAL_SLOTS = {"Grass", "FarGround"}   # cracks, stains and graffiti on
 CONCRETE_MOTIFS = {"CrackNet", "CrackLong", "Crazing", "Spall", "Oil", "Damp"}   # decay of concrete: never on wood or steel (stage 4b)
 WOOD_SLOTS = {"Ply", "SteelEdge"}   # the ride surfaces of the wooden pieces; leaves, dirt and graffiti may lie there
 WOOD_WALL_KINDS = {"bank_wall"}     # pieces whose wallride face is plywood (the vert wall)
-WALL_MOTIFS = ["ThrowDead", "ThrowOllie", "ThrowSk8", "ThrowRip", "TagOllie", "TagDead", "TagSkate", "TagRip", "Skull", "Crown", "Eye",
-               "Crazing", "Dirt", "RustStreak"]
+WALL_MOTIFS = ["ThrowDead", "ThrowOllie", "ThrowSk8", "ThrowRip", "TagOllie", "TagDead", "TagSkate", "TagRip", "Skull", "Crown", "Star",
+               "Arrow", "ThrowToxic", "ThrowVoid", "ThrowGrind", "ThrowZomb", "TagHex", "TagWax", "TagNofun", "TagBonk", "Smiley", "Anarchy",
+               "Bolt", "Heart", "PieceAntidote", "PieceBusted", "ThrowWreck", "ThrowFakie", "TagGnar", "TagRad", "TagShred", "TagZonk",
+               "PieceStaydead", "PieceStreetlife", "ThrowHaze", "ThrowMosh", "Spiral", "Bomb", "Flame", "Diamond", "PieceNomercy",
+               "PieceGraveyard", "TagKrank", "TagVex", "TagMob", "TagDoom", "Sun", "Ghost", "Splat", "Board",
+               "SlogEnd", "SlogNoGods", "SlogEatThis", "SlogStillSkating", "SlogWalk", "SlogQuarantine", "SlogBiohazard", "SlogLooters",
+               "SlogSession", "SlogTooFast", "SlogDontOpen", "XCode", "SkullCap", "ZombieHand", "KillTally", "Crazing", "Dirt", "RustStreak"]
+STAIN_MOTIFS = {"Crazing", "Dirt", "RustStreak"}      # decay on walls, no graffiti: may repeat
+RAMP_MOTIFS = ("ThrowSk8", "TagSkate", "TagOllie", "Skull", "ThrowGrind", "TagBonk", "Bolt", "TagHex")
+NO_GRAFFITI_KINDS = {"street", "embankment", "rim", "berm"}   # 2026-12-16 (user): no graffiti on the street, its long wall or the park's rim
+GRAFFITI_REPEAT_M = 25.0         # the same word or symbol (ThrowDead and TagDead count as one) not again within this distance (2026-12-16)
+
+
+def motif_word(m):
+    """The word or symbol a graffiti motif shows: ThrowDead and TagDead -> "dead"; stains and cracks are themselves."""
+    for pre in ("Throw", "Tag", "Piece"):
+        if m.startswith(pre) and m != pre: return m[len(pre):].lower()
+    return m.lower()
 
 
 def to_local(p, x, y):
@@ -158,6 +174,19 @@ class World:
         q = P[near] - (ax, ay); s = (q[:, 0] * ux + q[:, 1] * uy) / lu; t = (q[:, 0] * vx + q[:, 1] * vy) / lv
         return bool(((s >= 0) & (s <= 1) & (t >= 0) & (t <= 1)).any())
 
+    def cast(self, quad, n=3):
+        """True when part of the quad (n x n samples) lies on a run's cast channel (c.plates <= 0: snake run, the bowls): its floor is at the
+        park floor's height, so top() reads it as ground, yet nothing stands there (play test 2026-12-18: a fence panel in the snake run)."""
+        (ax, ay), (bx, by), _, (dx, dy) = quad
+        for p, k, bb in self.items:
+            pl = getattr(k, "plates", None)
+            if pl is None: continue
+            for u in np.linspace(0, 1, n):
+                for v in np.linspace(0, 1, n):
+                    x, y = ax + u * (bx - ax) + v * (dx - ax), ay + u * (by - ay) + v * (dy - ay)
+                    if bb[0] <= x <= bb[2] and bb[1] <= y <= bb[3] and float(pl(*to_local(p, x, y))) <= 0.0: return True
+        return False
+
     def line_dist(self, x, y):
         return float(np.hypot(self.line_pts[:, 0] - x, self.line_pts[:, 1] - y).min())
 
@@ -209,7 +238,7 @@ def place_props(world, seed=801):
             for name, gx, gy, gyw in THEMES[theme]:
                 x, y = L.to_world(cx, cy, gyaw, gx, gy); yaw = gyaw + gyw + rng.normal(0, 3.0)
                 q = L.rect(x, y, yaw, *prop_footprint(name)); f = world.flat(q, FLAT_TOL_M, 3)
-                if f is None or f[2] not in HOSTS or not world.clear(q, PROP_CLEAR_M): continue
+                if f is None or f[2] not in HOSTS or not world.clear(q, PROP_CLEAR_M) or world.cast(q): continue
                 if theme == "barricade" and name.startswith("FencePanel") and not NEAR_LINE_M[0] <= world.line_dist(x, y) <= NEAR_LINE_M[1]: continue
                 if any(L.overlap(L._grown(q, 0.3), o) for o in taken): continue
                 taken.append(q); out[name].append([round(x * 100, 1), round(y * 100, 1), round(f[0] * 100, 1), round(yaw % 360, 1), 1.0]); got += 1
@@ -449,6 +478,7 @@ def floor_decals(world, taken, plants_xy, seed=821):
                 x, y = rng.uniform(-BORDER_M, BORDER_M, 2)
             q = rect(x, y, yaw, w / 2, h / 2); f = world.flat(L._grown(q, DECAL_EDGE_M), DECAL_FLAT_TOL_M, 4)
             if f is None or (motif == "Oil" and f[2] not in ("terrace", "street")): continue
+            if motif not in STAIN_MOTIFS | CONCRETE_MOTIFS and not motif.startswith(("Leaves", "Dirt")) and f[2] in NO_GRAFFITI_KINDS: continue
             if f[2] in FX.OBSTACLE_KINDS and not (f[2] in FX.BED_KINDS and motif.startswith(("Leaves", "Dirt"))): continue   # furniture (stage 6)
             if not motif.startswith("Leaves") and any(world.slot(*c) in NO_FLOOR_DECAL_SLOTS for c in q + [(x, y)]): continue
             if motif in CONCRETE_MOTIFS and any(world.slot(*c) in WOOD_SLOTS for c in q + [(x, y)]): continue
@@ -461,7 +491,7 @@ def floor_decals(world, taken, plants_xy, seed=821):
     return out
 
 
-def _faces(world):
+def _faces(world, with_kind=False):
     """Vertical faces to paint on: the wallride faces (straight ones, 4 m or longer) and the plan edges of the pieces where the piece
     stands at least 1.2 m higher than what lies in front. [(x0, y0, x1, y1, z0 open side, z1 top, outward normal (nx, ny), wood)]:
     wood for the plywood wallride faces (WOOD_WALL_KINDS), the plan edges are the pieces' cast sides."""
@@ -472,7 +502,8 @@ def _faces(world):
         nx, ny = -(w["y1"] - w["y0"]) / L_, (w["x1"] - w["x0"]) / L_; mx, my = (w["x0"] + w["x1"]) / 2, (w["y0"] + w["y1"]) / 2
         za, zb = world.solid_top(mx + nx * 0.1, my + ny * 0.1) or 0.0, world.solid_top(mx - nx * 0.1, my - ny * 0.1) or 0.0
         if za > zb: nx, ny = -nx, -ny                                                    # outwards: towards the lower side
-        faces.append((w["x0"], w["y0"], w["x1"], w["y1"], float(w["z0"]), float(w["z1"]), (nx, ny), kind[pid] in WOOD_WALL_KINDS))
+        faces.append((w["x0"], w["y0"], w["x1"], w["y1"], float(w["z0"]), float(w["z1"]), (nx, ny), kind[pid] in WOOD_WALL_KINDS) +
+                     ((kind[pid],) if with_kind else ()))
     for p, k, bb in world.items:
         if p["kind"] in ("ground", "berm", "rim", "embankment") or p["kind"] in E.SCENERY: continue
         fp = p["footprint"]; cx, cy = np.mean(fp, axis=0)
@@ -485,9 +516,9 @@ def _faces(world):
                 i, o = world.top(x - nx * 0.05, y - ny * 0.05), world.top(x + nx * 0.3, y + ny * 0.3)
                 zi, zo = (i[0] if i and i[1] == p["id"] else None), (o[0] if o else 0.0)
                 if zi is not None and zi - zo >= 1.2: run.append((s, zi, zo))
-                elif len(run) >= 4: faces.append(_run_face(ax, ay, bx, by, L_, run, (nx, ny))); run = []
+                elif len(run) >= 4: faces.append(_run_face(ax, ay, bx, by, L_, run, (nx, ny)) + ((p["kind"],) if with_kind else ())); run = []
                 else: run = []
-            if len(run) >= 4: faces.append(_run_face(ax, ay, bx, by, L_, run, (nx, ny)))
+            if len(run) >= 4: faces.append(_run_face(ax, ay, bx, by, L_, run, (nx, ny)) + ((p["kind"],) if with_kind else ()))
     return faces
 
 
@@ -497,25 +528,53 @@ def _run_face(ax, ay, bx, by, L_, run, n):
             max(r[2] for r in run), min(r[1] for r in run), n, False)
 
 
-def wall_decals(world, seed=831, spacing=(5.0, 12.0)):
+def _bar_faces(world):
+    """The snack bar's four outer walls (2026-12-16: graffiti welcome there), from the terrace's plan, as _faces rows."""
+    ter = next((p for p, _, _ in world.items if p["kind"] == "terrace"), None)
+    if ter is None: return []
+    bx0, by0, bx1, by1 = E.TERRACE["bar"]; h = E.UPPER_Z; zr = h + E.TERRACE["bar_h"]
+    W = lambda x, y: L.to_world(ter["x"], ter["y"], ter["yaw"], x, y)
+    out = []
+    for (ax, ay), (bx, by), n in (((bx0, by0), (bx1, by0), (0.0, -1.0)), ((bx1, by1), (bx0, by1), (0.0, 1.0)), ((bx0, by1), (bx0, by0), (-1.0, 0.0)),
+                                  ((bx1, by0), (bx1, by1), (1.0, 0.0))):
+        (wx0, wy0), (wx1, wy1) = W(ax, ay), W(bx, by); a = math.radians(ter["yaw"])
+        out.append((wx0, wy0, wx1, wy1, h, zr, (math.cos(a) * n[0] - math.sin(a) * n[1], math.sin(a) * n[0] + math.cos(a) * n[1]), False))
+    return out
+
+
+def wall_decals(world, seed=831, spacing=(2.5, 7.0)):
     """Graffiti and stains along the vertical faces: walk each face, a motif every few metres that fits between 0.3 m above its foot and
-    0.3 m under its top, its whole width on the face (checked: the face stands behind it, nothing in front within 0.6 m)."""
-    rng = np.random.default_rng(seed); out = []
-    for x0, y0, x1, y1, z0, z1, (nx, ny), wood in _faces(world):
+    0.3 m under its top, its whole width on the face (checked: the face stands behind it, nothing in front within 0.6 m). Every graffiti
+    motif comes at least once (2026-12-16: the faces in random order, a motif not yet on any wall is taken first where it fits)."""
+    rng = np.random.default_rng(seed); out = []; seen = []                # seen: (word, x, y) of the graffiti placed so far
+    unplaced = [m for m in WALL_MOTIFS if m not in STAIN_MOTIFS]
+    faces = [f[:8] for f in _faces(world, with_kind=True) if f[8] not in NO_GRAFFITI_KINDS] + _bar_faces(world)
+    faces = [faces[i] for i in rng.permutation(len(faces))]
+    for x0, y0, x1, y1, z0, z1, (nx, ny), wood in faces:
         L_ = math.hypot(x1 - x0, y1 - y0); ux, uy = (x1 - x0) / L_, (y1 - y0) / L_; s = rng.uniform(0.5, spacing[0])
         while s < L_:
-            motif = WALL_MOTIFS[int(rng.integers(len(WALL_MOTIFS)))]; w, h = MAT.DECALS[motif][2]; sc = rng.uniform(0.85, 1.15); w, h = w * sc, h * sc
+            px_, py_ = x0 + ux * s, y0 + uy * s
+            near = {w_ for w_, qx, qy in seen if math.hypot(qx - px_, qy - py_) < GRAFFITI_REPEAT_M}
+            free = [m for m in WALL_MOTIFS if motif_word(m) not in near or m in STAIN_MOTIFS]
+            fits = [m for m in unplaced if m in free and MAT.DECALS[m][2][1] * 1.15 + 0.6 <= z1 - z0 and s + MAT.DECALS[m][2][0] * 1.15 <= L_]
+            pool = fits or free
+            motif = pool[int(rng.integers(len(pool)))]; w, h = MAT.DECALS[motif][2]; sc = rng.uniform(0.85, 1.15); w, h = w * sc, h * sc
+            # 2026-12-16 (user): nobody paints perfectly level - a slight tilt, wide pieces less; the checks use the turned outline
+            tilt = 0.0 if motif in STAIN_MOTIFS else float(np.clip(rng.normal(0.0, 3.5), -12.0, 12.0)) * (0.35 if w > 6.0 else 1.0)
+            ta = math.radians(tilt); we, he = w * abs(math.cos(ta)) + h * abs(math.sin(ta)), w * abs(math.sin(ta)) + h * abs(math.cos(ta))
             if wood and motif in CONCRETE_MOTIFS: s += 1.0; continue
-            if h + 0.6 > z1 - z0 or s + w > L_: s += 1.0; continue
-            zc = rng.uniform(z0 + 0.3 + h / 2, z1 - 0.3 - h / 2) if motif != "RustStreak" else z1 - 0.2 - h / 2
-            cx, cy = x0 + ux * (s + w / 2), y0 + uy * (s + w / 2); ok = True
-            for t in np.linspace(-w / 2, w / 2, 5):
+            if he + 0.6 > z1 - z0 or s + we > L_: s += 1.0; continue
+            zc = rng.uniform(z0 + 0.3 + he / 2, z1 - 0.3 - he / 2) if motif != "RustStreak" else z1 - 0.2 - h / 2
+            cx, cy = x0 + ux * (s + we / 2), y0 + uy * (s + we / 2); ok = True
+            for t in np.linspace(-we / 2, we / 2, 5):
                 px, py = cx + ux * t, cy + uy * t
                 behind, front = world.solid_top(px - nx * 0.05, py - ny * 0.05), world.solid_top(px + nx * 0.6, py + ny * 0.6)
-                if behind is None or behind < zc + h / 2 or (front is not None and front > zc - h / 2 - 0.05): ok = False; break
+                if behind is None or behind < zc + he / 2 or (front is not None and front > zc - he / 2 - 0.05): ok = False; break
             if ok:
-                out.append(decal(motif, MAT.decal_instance(motif), cx, cy, zc, (-nx, -ny, 0.0), (0.0, 0.0, 1.0), w, h))
-            s += w + rng.uniform(*spacing)
+                out.append(decal(motif, MAT.decal_instance(motif), cx, cy, zc, (-nx, -ny, 0.0), (math.sin(ta) * ux, math.sin(ta) * uy, math.cos(ta)), w, h))
+                if motif not in STAIN_MOTIFS: seen.append((motif_word(motif), cx, cy))
+                if motif in unplaced: unplaced.remove(motif)
+            s += we + rng.uniform(*spacing)
     return out
 
 
@@ -533,7 +592,7 @@ def ramp_decals(world, seed=841, kinds=("bank", "kicker", "bank_wall")):
                     abs(math.degrees(math.atan2(prof[j + 1][1] - prof[j][1], prof[j + 1][0] - prof[j][0])) - ang) < 0.05: j += 1
             run = math.hypot(prof[j][0] - ax, prof[j][1] - az)
             if 15.0 <= abs(ang) <= 36.0 and run >= 2.0:
-                motif = ("ThrowSk8", "TagSkate", "TagOllie", "Skull")[int(rng.integers(4))]; w, h = MAT.DECALS[motif][2]
+                motif = RAMP_MOTIFS[int(rng.integers(len(RAMP_MOTIFS)))]; w, h = MAT.DECALS[motif][2]
                 sc = min(1.0, (run - 0.6) / h, (k.width - 1.0) / w); w, h = w * sc, h * sc
                 mx, mz = (ax + prof[j][0]) / 2, (az + prof[j][1]) / 2; a = math.radians(ang)
                 n = (-math.sin(a), 0.0, math.cos(a)); up = (math.cos(a), 0.0, math.sin(a))

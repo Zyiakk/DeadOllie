@@ -58,7 +58,7 @@ STREET_LAMPS = {"x0": 12.5, "step": 25.0, "y": 22.0, "yaw": -90.0}     # street 
 PARK_LAMPS = [   # stage 6b: park lamps (the street lamp model), world m and yaw: beside the dead mast's corner (vert wall, full pipe) and
                 # over the new ramps far from the masts (kicker and pyramid in the west, the spine and the mini ramp in the south-east)
     ("VertCorner", 130.0, 12.0, 0.0), ("West", -114.0, 26.0, 0.0), ("SouthEast", 124.0, 68.0, 0.0), ("MiniRamp", 96.0, 72.0, 0.0)]
-LOT_LAMPS = [(12.0, 1.25, 90.0), (45.0, 1.25, 90.0), (28.5, 12.0, 180.0), (28.5, 40.0, 0.0), (58.0, 27.5, 90.0), (60.0, 49.0, -90.0)]   # terrace frame, yaw
+LOT_LAMPS = [(12.0, 1.25, 90.0), (41.0, 1.25, 90.0), (28.5, 12.0, 180.0), (28.5, 40.0, 0.0), (58.0, 27.5, 90.0), (60.0, 49.0, -90.0)]   # terrace frame, yaw
 TARGETS = {   # lux at the line samples with the dead mast dark and the flickering ones on: min, 5th percentile, median low and high
     "core": dict(min=0.15, p5=0.4, median=(0.8, 4.0)),
     "street": dict(min=0.1, p5=0.15, median=(0.3, 4.0)),
