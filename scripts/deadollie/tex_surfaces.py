@@ -402,6 +402,16 @@ def glass(size=512, tile=1.0):
     return surface(d, 0.3 * cr, 0.1 + 0.5 * dirt, np.ones((size, size)), dirt, tile)
 
 
+def glass_dusty(size=512, tile=1.0):
+    """Window glass of an old hut (tile 1 m, 2026-12-21): milky grey from dust and rain runs, matt; car glass (glass) is dark and
+    smooth and read as a mirror from inside. Mask: dirt."""
+    rng = np.random.default_rng(319)
+    dirt = np.clip(noise(rng, 30, size), 0, 1); runs = np.clip(noise(rng, 6, size) * 0.5 + 0.5, 0, 1)
+    runs = np.repeat(runs[:1], size, 0)                                                         # streaks down the pane (tiles)
+    d = np.clip(rgb((0.36, 0.40, 0.42), 1.0 + 0.25 * dirt + 0.15 * runs), 0, 1)
+    return surface(d, 0.0 * dirt, 0.55 + 0.35 * dirt, np.ones((size, size)), dirt, tile)
+
+
 def rubber(size=256, tile=0.5):
     """Old tyre rubber (tile 0.5 m): tread blocks across u, cracked. Mask: none."""
     rng = np.random.default_rng(317); m = size / tile
@@ -470,6 +480,41 @@ def macro(size=512):
     return np.stack([np.clip(0.5 + 0.5 * c / (np.abs(c).max() + 1e-6), 0, 1) for c in ch], -1).astype(np.float32)
 
 
+def corrugated(base=(0.50, 0.17, 0.10), seed=340, size=512, tile=1.0):
+    """Corrugated steel sheet painted (tile 1 m, BMX container, rust red): 13 ridges (7.7 cm apart, so the tile wraps) along u, the paint faded on the crests,
+    rust coming through in patches and along the ridges' feet. Mask: rust."""
+    rng = np.random.default_rng(seed); m = size / tile
+    u = np.arange(size)[None, :] / m; ridge = np.broadcast_to(np.sin(2 * np.pi * 13 * u / tile), (size, size))
+    rust = np.clip((noise(rng, 0.05 * m, size) - 0.45) * 4, 0, 1) * (0.6 + 0.4 * np.clip(-ridge, 0, 1))
+    fade = 0.12 * np.clip(ridge, 0, 1) + 0.08 * noise(rng, 0.2 * m, size)
+    d = mix(rgb(base, 1.0 + fade), (0.58, 0.32, 0.13), rust)
+    return surface(d, 0.8 * ridge - 0.2 * rust, 0.55 + 0.35 * rust, 1 - 0.3 * np.clip(-ridge, 0, 1), rust, tile)
+
+
+def painted_wood(base=(0.18, 0.42, 0.52), seed=341, size=1024, tile=2.4):
+    """Boards painted (tile 2.4 m, skate hut): the weathered planks of wood() under a coat of paint that peels in flakes along the grain.
+    Mask: where the wood shows."""
+    w = wood(size, tile); rng = np.random.default_rng(seed)
+    peel = np.clip((streaks(rng, 40, 4, size) * 0.6 + noise(rng, 8, size) * 0.4 - 0.35) * 5, 0, 1)
+    paint = rgb(base, 1.0 - 0.15 * np.clip(noise(rng, 30, size), 0, 1))
+    d = paint * (1 - peel[..., None]) + w.d[..., :3] * peel[..., None]
+    return surface(d, w.h * peel + 0.3 * (1 - peel), 0.6 + 0.2 * peel, w.ao, np.maximum(peel, w.mask), tile)
+
+
+def pegboard(size=512, tile=1.0, seed=342):
+    """Pegboard (tile 1 m, BMX shelter wall): brown hardboard, holes every 2.5 cm, the white painted outlines of a spanner, pliers and a
+    pump that hung there once. Mask: the outlines."""
+    rng = np.random.default_rng(seed); m = size / tile
+    i = np.arange(size); c = 0.025 * m
+    d1 = np.minimum(i % c, c - i % c); hole = ((d1[None, :] ** 2 + d1[:, None] ** 2) < (0.004 * m) ** 2).astype(np.float32)
+    outl = [[(0.15 * m, 0.2 * m), (0.15 * m, 0.7 * m)], [(0.12 * m, 0.7 * m), (0.18 * m, 0.78 * m)],            # spanner
+            [(0.35 * m, 0.25 * m), (0.42 * m, 0.7 * m)], [(0.48 * m, 0.25 * m), (0.42 * m, 0.7 * m)],            # pliers
+            [(0.7 * m, 0.15 * m), (0.7 * m, 0.85 * m)], [(0.6 * m, 0.85 * m), (0.8 * m, 0.85 * m)]]              # pump and its foot
+    line = np.clip(wrap_lines(size, outl, max(1, int(round(0.008 * m)))), 0, 1)
+    d = mix(rgb((0.42, 0.30, 0.20), 1.0 + 0.08 * noise(rng, 0.1 * m, size)), (0.85, 0.85, 0.82), line) * (1 - 0.8 * hole[..., None])
+    return surface(d, -1.0 * hole, 0.7, 1 - 0.7 * hole, line, tile)
+
+
 PAINTERS = {   # texture base name -> painter; gen_textures.py writes <base>_D, _N, _M
     "T_DO_Park": park, "T_DO_Asphalt": asphalt, "T_DO_Curb": curb, "T_DO_Paving": paving, "T_DO_ConcreteRaw": concrete_raw,
     "T_DO_Cast": cast, "T_DO_Ply": ply, "T_DO_SteelEdge": steel_edge,
@@ -477,5 +522,6 @@ PAINTERS = {   # texture base name -> painter; gen_textures.py writes <base>_D, 
     "T_DO_Render": render, "T_DO_Roof": roof, "T_DO_CarRed": lambda: car_paint((0.55, 0.14, 0.11), 313),
     "T_DO_CarBlue": lambda: car_paint((0.16, 0.27, 0.44), 314), "T_DO_CarWhite": lambda: car_paint((0.78, 0.78, 0.74), 315),
     "T_DO_Glass": glass, "T_DO_Rubber": rubber, "T_DO_Facade": facade, "T_DO_FarGround": far_ground, "T_DO_Plastic": plastic,
+    "T_DO_GlassDusty": glass_dusty, "T_DO_PlateRed": corrugated, "T_DO_WoodPainted": painted_wood, "T_DO_Pegboard": pegboard,
     "T_DO_Lens": lens, "T_DO_LensRed": lambda: lens((0.55, 0.06, 0.04), 322), "T_DO_Plate": plate,
     "T_DO_SignYellow": lambda: sign_enamel((0.95, 0.78, 0.05), 330), "T_DO_SignGreen": lambda: sign_enamel((0.0, 0.45, 0.22), 331)}

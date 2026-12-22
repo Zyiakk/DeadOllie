@@ -14,11 +14,14 @@ DECAL_KINDS = ["ThrowDead", "ThrowOllie", "ThrowSk8", "TagOllie", "Skull", "Rust
 PROP_KINDS = ["PropFencePanel", "PropPalletStack6", "PropTyreStack4", "PropRubble1", "PropDrumRed", "PropBlocks", "WeedTall", "WeedGrass"]
 LATE = {"ThrowDead", "CrackNet", "PropFencePanel"} | set(PIECES)            # also at dusk and at night (graffiti: whichever is placed)
 TODS = {"": sky_data.START_TOD, "_dusk": 0.76, "_night": 0.9}
+SHOT_BOUND_CM = 15500.0                                                   # cameras within +-155 m (the map is +-150 m)
 
 
 def frame(name, c, view, dist, fov=70):
     """A shot looking along view (unit, world) at c (cm) from dist cm."""
     n = math.sqrt(sum(v * v for v in view)); v = [x / n for x in view]
+    for i in range(2):                    # 2026-12-21: the camera stays inside the map (a wall piece on VertWall faces the east border)
+        if abs(v[i]) > 1e-9 and abs(c[i] - v[i] * dist) > SHOT_BOUND_CM: dist = min(dist, (c[i] + math.copysign(SHOT_BOUND_CM, v[i])) / v[i])
     loc = [c[i] - v[i] * dist for i in range(3)]
     return {"name": name, "loc": [round(x, 1) for x in loc], "rot": [round(math.degrees(math.asin(v[2])), 2), round(math.degrees(math.atan2(v[1], v[0])), 2), 0], "fov": fov}
 

@@ -173,7 +173,8 @@ def dress_halfpipe(p):
     pipes = []
     for x, sg in ((x_in[0], -1.0), (x_in[1], 1.0)):
         cx = x + sg * PIPE_R; cz = H + K.COPING_UP_M - PIPE_R
-        m = _Mesh(*_tube((cx, -hw, cz), (cx, hw, cz), PIPE_R, 12)); m.mats = ["SteelEdge"] * len(m.tris); m.coping = "pipe"; pipes.append(m)
+        m = _Mesh(*_tube((cx, -hw + 0.01, cz), (cx, hw - 0.01, cz), PIPE_R, 12))    # 1 cm short of the sides (flush, its ends flickered)
+        m.mats = ["SteelEdge"] * len(m.tris); m.coping = "pipe"; pipes.append(m)
     c = Compound(p.kind, [(q, 0.0, True)] + [(m, 0.0, False) for m in pipes], q.lines, q.landings, q.walls)
     c.profile, c.width = q.profile, q.width
     return c

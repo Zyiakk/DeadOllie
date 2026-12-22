@@ -283,7 +283,7 @@ def test_stage3_pieces_placed_and_joined():
     assert (x0, x1, y1) == pytest.approx((-70.0, 148.0, 110.0), abs=1e-4) and y1 - y0 == pytest.approx(E.embankment().crest)
     x0, y0, x1, y1 = _bbox(by["StairFlight"])
     assert x0 == pytest.approx(-70.0) and 83.0 <= y0 < y1 <= 89.0 + 1e-9
-    assert set(by["Terrace"]["joins"]) == {"Street", "Embankment", "StairFlight", "ScooterShelter"} and by["Embankment"]["joins"] == ["Street"]
+    assert set(by["Terrace"]["joins"]) == {"Street", "Embankment", "StairFlight", "ScooterShelter", "StairFlightW", "BmxShelter", "SkateHut"} and by["Embankment"]["joins"] == ["Street"]
     for i in ("BermN", "BermW", "BermE1", "BermE2"):
         assert all(abs(x) <= 150.0 + 1e-6 and abs(y) <= 150.0 + 1e-6 for x, y in by[i]["footprint"]), i
 

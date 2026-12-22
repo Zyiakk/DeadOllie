@@ -57,6 +57,11 @@ WALL_MOTIFS = ["ThrowDead", "ThrowOllie", "ThrowSk8", "ThrowRip", "TagOllie", "T
 STAIN_MOTIFS = {"Crazing", "Dirt", "RustStreak"}      # decay on walls, no graffiti: may repeat
 RAMP_MOTIFS = ("ThrowSk8", "TagSkate", "TagOllie", "Skull", "ThrowGrind", "TagBonk", "Bolt", "TagHex")
 NO_GRAFFITI_KINDS = {"street", "embankment", "rim", "berm"}   # 2026-12-16 (user): no graffiti on the street, its long wall or the park's rim
+# Graffiti at fixed places, never by wall_decals (2026-12-21): the BMX container's piece (spot_decals, from the piece) and pieces the owner
+# placed by hand: PINNED (motif, world x, y of the wall face, z of the middle, tilt in degrees, outward normal of the face)
+PINNED = [("Sun", -108.05, 55.0, 1.05, -4.0, (0.0, -1.0))]    # the terrace wall between the stairs and the BMX container (owner's screenshot)
+SPOT_MOTIFS = {"SpotBmx"} | {m for m, *_ in PINNED}
+PINNED_CLEAR_M = 0.5             # random wall graffiti keep this far off a pinned piece's outline
 GRAFFITI_REPEAT_M = 25.0         # the same word or symbol (ThrowDead and TagDead count as one) not again within this distance (2026-12-16)
 
 
@@ -547,7 +552,9 @@ def wall_decals(world, seed=831, spacing=(2.5, 7.0)):
     0.3 m under its top, its whole width on the face (checked: the face stands behind it, nothing in front within 0.6 m). Every graffiti
     motif comes at least once (2026-12-16: the faces in random order, a motif not yet on any wall is taken first where it fits)."""
     rng = np.random.default_rng(seed); out = []; seen = []                # seen: (word, x, y) of the graffiti placed so far
-    unplaced = [m for m in WALL_MOTIFS if m not in STAIN_MOTIFS]
+    motifs = [m for m in WALL_MOTIFS if m not in SPOT_MOTIFS]
+    unplaced = [m for m in motifs if m not in STAIN_MOTIFS]
+    pinned = [(px, py, MAT.DECALS[m][2][0] / 2 + PINNED_CLEAR_M) for m, px, py, *_ in PINNED]
     faces = [f[:8] for f in _faces(world, with_kind=True) if f[8] not in NO_GRAFFITI_KINDS] + _bar_faces(world)
     faces = [faces[i] for i in rng.permutation(len(faces))]
     for x0, y0, x1, y1, z0, z1, (nx, ny), wood in faces:
@@ -555,7 +562,7 @@ def wall_decals(world, seed=831, spacing=(2.5, 7.0)):
         while s < L_:
             px_, py_ = x0 + ux * s, y0 + uy * s
             near = {w_ for w_, qx, qy in seen if math.hypot(qx - px_, qy - py_) < GRAFFITI_REPEAT_M}
-            free = [m for m in WALL_MOTIFS if motif_word(m) not in near or m in STAIN_MOTIFS]
+            free = [m for m in motifs if motif_word(m) not in near or m in STAIN_MOTIFS]
             fits = [m for m in unplaced if m in free and MAT.DECALS[m][2][1] * 1.15 + 0.6 <= z1 - z0 and s + MAT.DECALS[m][2][0] * 1.15 <= L_]
             pool = fits or free
             motif = pool[int(rng.integers(len(pool)))]; w, h = MAT.DECALS[motif][2]; sc = rng.uniform(0.85, 1.15); w, h = w * sc, h * sc
@@ -565,8 +572,9 @@ def wall_decals(world, seed=831, spacing=(2.5, 7.0)):
             if wood and motif in CONCRETE_MOTIFS: s += 1.0; continue
             if he + 0.6 > z1 - z0 or s + we > L_: s += 1.0; continue
             zc = rng.uniform(z0 + 0.3 + he / 2, z1 - 0.3 - he / 2) if motif != "RustStreak" else z1 - 0.2 - h / 2
-            cx, cy = x0 + ux * (s + we / 2), y0 + uy * (s + we / 2); ok = True
-            for t in np.linspace(-we / 2, we / 2, 5):
+            cx, cy = x0 + ux * (s + we / 2), y0 + uy * (s + we / 2)
+            ok = all(math.hypot(cx - px, cy - py) >= r + we / 2 for px, py, r in pinned)
+            for t in (np.linspace(-we / 2, we / 2, 5) if ok else ()):
                 px, py = cx + ux * t, cy + uy * t
                 behind, front = world.solid_top(px - nx * 0.05, py - ny * 0.05), world.solid_top(px + nx * 0.6, py + ny * 0.6)
                 if behind is None or behind < zc + he / 2 or (front is not None and front > zc - he / 2 - 0.05): ok = False; break
@@ -577,6 +585,21 @@ def wall_decals(world, seed=831, spacing=(2.5, 7.0)):
             s += we + rng.uniform(*spacing)
     return out
 
+
+def spot_decals(world):
+    """Graffiti at fixed places (2026-12-21): the BMX container's wall piece on its inner back wall and the PINNED pieces. A piece's .graffiti
+    (motif, x, z) in its frame, on the face at .graffiti_y (0, the terrace wall, when the piece has none), projecting into it (+y)."""
+    out = []
+    for p, k, _ in world.items:
+        g = getattr(k, "graffiti", None)
+        if not g: continue
+        motif, gx, gz = g; w, h = MAT.DECALS[motif][2]; gy = getattr(k, "graffiti_y", 0.0)
+        x, y = L.to_world(p["x"], p["y"], p["yaw"], gx, gy); a = math.radians(p["yaw"])
+        out.append(decal(motif, MAT.decal_instance(motif), x, y, gz, (-math.sin(a), math.cos(a), 0.0), (0.0, 0.0, 1.0), w, h))
+    for motif, x, y, z, tilt, (nx, ny) in PINNED:                                  # the owner's pieces (PINNED), into their wall
+        w, h = MAT.DECALS[motif][2]; ta = math.radians(tilt); ux, uy = -ny, nx
+        out.append(decal(motif, MAT.decal_instance(motif), x, y, z, (-nx, -ny, 0.0), (math.sin(ta) * ux, math.sin(ta) * uy, math.cos(ta)), w, h))
+    return out
 
 def ramp_decals(world, seed=841, kinds=("bank", "kicker", "bank_wall")):
     """A throw-up or a tag on the straight part of profile ramps (the decal box turned to the slope), centred across the ramp."""
@@ -638,7 +661,7 @@ def place(park, veg_place):
     props, taken = place_props(world)
     floor = floor_decals(world, taken, trees)
     weeds = place_weeds(world, taken, fittings(park, world, props), [d for d in floor if d["motif"] in CRACK_MOTIFS])
-    decals = floor + wall_decals(world) + ramp_decals(world) + paint_decals(world)
+    decals = floor + wall_decals(world) + ramp_decals(world) + paint_decals(world) + spot_decals(world)
     return world, props, weeds, decals
 
 
