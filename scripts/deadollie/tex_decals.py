@@ -567,6 +567,7 @@ GRAFFITI_ATLASES = {
                   [("slogan", (["DON'T OPEN,", "SHRED INSIDE"], ["blood", "blood"]), 4)]],
     "Graffiti8": [[("doodle", ("xcode",), 2, 2), ("doodle", ("skullcap",), 2, 2)], [],
                   [("doodle", ("hand",), 2, 2), ("doodle", ("tally",), 2, 2)], []],   # 2026-12-16 rework: all 50 motifs, rows of (kind, args, cells); materials.DECALS names the cells
+    "Graffiti9": [[("throw", ("BMX", "toxic"), 2)], [], [], []],   # 2026-12-21: the BMX shelter's wall (decay_layout.spot_decals), not a random wall motif
     "Graffiti": [[("throw", ("DEAD", "fire"), 2), ("throw", ("OLLIE", "ice"), 2)],
                  [("throw", ("SK8", "toxic"), 2), ("throw", ("RIP", "chrome"), 2)],
                  [("bubble", ("OLLIE", "candy"), 1), ("bubble", ("DEAD", "blood"), 1), ("bubble", ("SKATE", "sky"), 1), ("bubble", ("RIP", "lemon"), 1)],

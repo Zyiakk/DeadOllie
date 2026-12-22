@@ -35,6 +35,7 @@ SLOTS = {
     "CarBlue":     dict(tex="T_DO_CarBlue", tile=2.0, metal=0.3, grime=0.6, phys="PM_Metal"),
     "CarWhite":    dict(tex="T_DO_CarWhite", tile=2.0, metal=0.3, grime=0.6, phys="PM_Metal"),
     "Glass":       dict(tex="T_DO_Glass", tile=1.0, phys="PM_Glass"),
+    "GlassDusty":  dict(tex="T_DO_GlassDusty", tile=1.0, phys="PM_Glass"),     # 2026-12-21 the skate hut's windows: matt and milky, no mirror
     "Rubber":      dict(tex="T_DO_Rubber", tile=0.5, phys="PM_Plastic"),
     "Plastic":     dict(tex="T_DO_Plastic", tile=0.5, grime=0.5, phys="PM_Plastic"),
     "Lens":        dict(tex="T_DO_Lens", tile=0.3, phys="PM_Glass"),
@@ -42,6 +43,9 @@ SLOTS = {
     "Plate":       dict(tex="T_DO_Plate", tile=0.5, phys="PM_Metal"),
     "SignYellow":  dict(tex="T_DO_SignYellow", tile=0.5, metal=0.2, grime=0.3, phys="PM_Metal"),      # stage 6b: the bus stop's H sign
     "SignGreen":   dict(tex="T_DO_SignGreen", tile=0.5, metal=0.2, grime=0.3, phys="PM_Metal"),
+    "PlateRed":    dict(tex="T_DO_PlateRed", tile=1.0, metal=0.3, grime=0.5, stains=0.6, phys="PM_Metal"),     # BMX container: rust-red corrugated steel
+    "WoodPainted": dict(tex="T_DO_WoodPainted", tile=2.4, grime=0.6, moss=0.3, stains=0.6, phys="PM_Wood"),     # skate hut: painted boards, peeling
+    "Pegboard":    dict(tex="T_DO_Pegboard", tile=1.0, grime=0.4, phys="PM_Wood"),                             # BMX shelter: tool board
     "Facade":      dict(tex="T_DO_Facade", tile=12.0),
     "FarGround":   dict(tex="T_DO_FarGround", tile=40.0),
     "VegBark":     dict(tex="T_DO_VegBark", tile=None, normal="T_DO_VegBark_N", rough=0.85, wind=30.0),
@@ -268,6 +272,7 @@ DECALS = {   # motif -> atlas (T_DO_<atlas>_D, _N, _M), cell (u0, v0, u1, v1), s
     "SlogDontOpen": ("Graffiti7", G4(0, 3, 4), (7.2, 1.8)),
     "XCode": ("Graffiti8", G4(0, 0, 2, 2), (2.4, 2.4)), "SkullCap": ("Graffiti8", G4(2, 0, 2, 2), (2.2, 2.2)),
     "ZombieHand": ("Graffiti8", G4(0, 2, 2, 2), (2.2, 2.2)), "KillTally": ("Graffiti8", G4(2, 2, 2, 2), (2.4, 2.4)),
+    "SpotBmx": ("Graffiti9", G4(0, 0, 2), (2.8, 1.4)),     # 2026-12-21 the BMX shelter's wall piece (decay_layout.SPOT_MOTIFS)
     "CrackNet": ("Cracks", (0.0, 0.0, 0.5, 0.5), (3.0, 3.0)), "CrackLong": ("Cracks", (0.5, 0.0, 1.0, 0.5), (4.0, 4.0)),
     "Crazing": ("Cracks", (0.0, 0.5, 0.5, 1.0), (2.5, 2.5)), "Spall": ("Cracks", (0.5, 0.5, 1.0, 1.0), (0.8, 0.8)),
     "Oil": ("Stains", (0.0, 0.0, 0.5, 0.5), (1.6, 1.6)), "RustStreak": ("Stains", (0.5, 0.0, 1.0, 0.5), (0.8, 2.0)),
@@ -275,7 +280,7 @@ DECALS = {   # motif -> atlas (T_DO_<atlas>_D, _N, _M), cell (u0, v0, u1, v1), s
     "Leaves1": ("Leaves", (0.0, 0.0, 0.5, 0.5), (2.0, 2.0)), "Leaves2": ("Leaves", (0.5, 0.0, 1.0, 0.5), (2.5, 2.5)),
     "Leaves3": ("Leaves", (0.0, 0.5, 0.5, 1.0), (1.5, 1.5)), "Leaves4": ("Leaves", (0.5, 0.5, 1.0, 1.0), (3.0, 3.0)),
 }
-ATLASES = {"Graffiti": ("D",), "Graffiti2": ("D",), "Graffiti3": ("D",), "Graffiti4": ("D",), "Graffiti5": ("D",), "Graffiti6": ("D",), "Graffiti7": ("D",), "Graffiti8": ("D",), "Cracks": ("D", "N", "M"), "Stains": ("D", "M"), "Leaves": ("D", "N")}     # maps per atlas
+ATLASES = {"Graffiti": ("D",), "Graffiti2": ("D",), "Graffiti3": ("D",), "Graffiti4": ("D",), "Graffiti5": ("D",), "Graffiti6": ("D",), "Graffiti7": ("D",), "Graffiti8": ("D",), "Graffiti9": ("D",), "Cracks": ("D", "N", "M"), "Stains": ("D", "M"), "Leaves": ("D", "N")}     # maps per atlas
 PAINT = {"PaintWhite": (0.85, 0.85, 0.82), "PaintYellow": (0.85, 0.65, 0.10)}                            # road paint (T_DO_Paint_D)
 DECAL_TEXTURES = sorted(["T_DO_%s_%s" % (a, m) for a, ms in ATLASES.items() for m in ms] + ["T_DO_Paint_D", "T_DO_Flat_N", "T_DO_Flat_M"])
 DECAL_ATLAS = "M_DO_DecalAtlas"           # master: atlas rect U0 V0 U1 V1, FlipU, FlipV, Rough, Opacity; textures D, N, M as parameters

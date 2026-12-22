@@ -225,8 +225,8 @@ TERRACE = {                # plan in the terrace's frame: x east from its west e
     "promenade": 62.0,                         # paved strip from here to the east edge; a curb along x 62 (a mini edge)
     "curb": [[1.0, 6.0], [24.0, 36.0], [44.0, 54.0]],    # y ranges of that curb (none where the DIY ramp stands or the bank's landing lies)
     "island": [27.0, 6.0, 30.0, 46.0],         # raised planter in the lot (trees, veg_layout.py)
-    "planters": [[0.0, 0.0, 43.5, 2.5], [52.5, 0.0, 60.0, 2.5], [0.0, 2.5, 2.5, 52.0]],      # raised strips along the north edge (a gap for
-                                                                                                  # the scooter shelter) and the map border
+    "planters": [[0.0, 0.0, 41.5, 2.5], [52.5, 0.0, 60.0, 2.5], [0.0, 2.5, 2.5, 52.0]],      # raised strips along the north edge (a gap for
+                                                                                                  # the scooter shelter and, since 2026-12-21, the stairs west of it) and the map border
     "cars": [["sedan", "CarRed", 5.6, 12.0, 0.0, 0.0, {"seed": 11}], ["hatch", "CarBlue", 23.5, 34.0, 180.0, 0.0, {"seed": 12, "missing": [1]}],
              ["sedan", "CarWhite", 36.0, 14.0, 20.0, 2.5, {"seed": 13, "door": True, "missing": [2]}]],     # kind, slot, x, y, yaw, roll, car() options
     "cart": [46.0, 22.0, 30.0],
@@ -239,11 +239,13 @@ TERRACE = {                # plan in the terrace's frame: x east from its west e
 }
 
 
-def planter(x0, y0, x1, y1, z, h=CURB_H, w=0.15):
-    """Raised bed: a ring of kerb stones (slot Curb) round a soil top (slot Grass), all h above z. Ridden parts (a mini edge)."""
-    out = [slab(x0 + w, y0 + w, x1 - w, y1 - w, z + h, z - EMBED_M, "Grass", "Curb")]
+def planter(x0, y0, x1, y1, z, h=CURB_H, w=0.15, embed=EMBED_M):
+    """Raised bed: a ring of kerb stones (slot Curb) round a soil top (slot Grass), all h above z, reaching `embed` into what it
+    stands on. Ridden parts (a mini edge). The terrace's beds stand on its edge with embed 0: reaching down, their kerbs shared the
+    retaining wall's face (z-fighting under the wall's top, 2026-12-21)."""
+    out = [slab(x0 + w, y0 + w, x1 - w, y1 - w, z + h, z - embed, "Grass", "Curb")]
     for a in ((x0, y0, x1, y0 + w), (x0, y1 - w, x1, y1), (x0, y0 + w, x0 + w, y1 - w), (x1 - w, y0 + w, x1, y1 - w)):
-        out.append(slab(*a, z + h, z - EMBED_M, "Curb", "Curb"))
+        out.append(slab(*a, z + h, z - embed, "Curb", "Curb"))
     return [(p, dy, True) for p, dy in out]
 
 
@@ -279,14 +281,14 @@ def terrace(plan=None, h=UPPER_Z, cell=CELL_M):
     for c0, c1 in P["curb"]:
         p, dy = slab(xp - 0.15, c0, xp + 0.15, c1, h + CURB_H, h - EMBED_M, "Curb", "Curb"); parts.append((p, dy, True))
     parts += planter(*P["island"], h)
-    for q in P["planters"]: parts += planter(*q, h)
+    for q in P["planters"]: parts += planter(*q, h, embed=0.0)
     obstacles = []
     for kind, slot, x, y, yaw, roll, *opt in P["cars"]:
         obstacles += [placed(m, x, y, yaw, h, roll) for m in car(kind, slot, **(opt[0] if opt else {}))]
     x, y, yaw = P["cart"]; obstacles += [placed(m, x, y, yaw, h) for m in cart()]
     # snack bar: walls of render, bitumen roof; parapets, doors, shutter, windows, downpipe as obstacles
     zr = h + hb
-    p, dy = slab(bx0, by0, bx1, by1, zr, h - EMBED_M, "Roof", "Render"); parts.append((p, dy, True))
+    p, dy = slab(bx0, by0, bx1, by1, zr, h, "Roof", "Render"); parts.append((p, dy, True))   # from the slab up: its east wall stands on the terrace edge, reaching down it shared the edge wall's face (2026-12-21)
     po = PARAPET_OUT_M   # the parapets stand this far proud of the walls: flush with them they shared the walls' planes and flickered (2026-12-16)
     obstacles += [box(bx0 - po, by0 - po, zr - 0.1, bx1 - po, by0 + 0.25, zr + 0.3, "Render"), box(bx0 - po, by1 - 0.25, zr - 0.1, bx1 - po, by1 + po, zr + 0.3, "Render")]
     # (the east ends stay po short of the east wall: that wall is the terrace's edge, nothing may stick out over it)

@@ -55,18 +55,22 @@ def test_tags_follow_the_schema():
     assert VS.tag_problems(["VehicleSpot.DeadSk8", "VehicleSpot.JodisScoot"])
     assert VS.tag_problems(["VehicleSpot.DeadSk8", "Pose = Rack"]) and VS.tag_problems(["VehicleSpot.DeadSk8", "Color=#12345"])
     assert VS.tag_problems(["VehicleSpot.JodisScoot", "Deck=1"])                  # Deck is DeadSk8's own key
+    assert not VS.tag_problems(["VehicleSpot.JodisScoot", "Color2=#D4A017", "Color3=#2B2D31"])  # JodisScoot's own: details, shell
+    assert VS.tag_problems(["VehicleSpot.DeadSk8", "Color2=#D4A017"]) and VS.tag_problems(["VehicleSpot.DeadSk8", "Color3=#2B2D31"])
+    assert VS.tag_problems(["VehicleSpot.JodisScoot", "Color2=gold"]) and VS.tag_problems(["VehicleSpot.JodisScoot", "Color3=#2B2D3"])
     assert not VS.tag_problems(["vehiclespot.deadsk8", "pose=rack", "color=c83a2e"])  # case does not matter
 
 
 def test_layout_spots(park):
     assert not L.spot_problems(park) and not L.problems(park)
-    sp = park["spots"]; racks = [s for s in sp if s["pose"] == "Rack"]; ground = [s for s in sp if s["pose"] == "Ground"]
-    assert len(racks) == 4 and len(ground) == 3 and len(park["racks"]) == 1
+    sp = park["spots"]; racks = [s for s in sp if s["pose"] == "Rack" and s["tags"][0] == "VehicleSpot.DeadSk8"]; ground = [s for s in sp if s["pose"] == "Ground"]
+    assert len(racks) == 4 and len(ground) == 3 and len(park["racks"]) == 3
     assert {VS.tag_value(s["tags"], "Color") for s in racks} == {"#C83A2E", "#2E6FC8", "#E0B000", "#2EA35A"}
     assert sorted(VS.tag_value(s["tags"], "Deck") or "" for s in racks) == ["", "", "1", "2"]
     assert [VS.tag_value(s["tags"], "Color") for s in ground].count(None) == 1
     for s in sp:
-        mod = "VehicleSpot.JodisScoot" if s["pose"] == "Parked" else "VehicleSpot.DeadSk8"
+        mod = {"Parked": "VehicleSpot.JodisScoot"}.get(s["pose"]) or next(t for t in s["tags"] if t.startswith("VehicleSpot."))
+        assert mod in ("VehicleSpot.DeadSk8", "VehicleSpot.JodisScoot", "VehicleSpot.DeadBMX", "VehicleSpot.DeadInline")
         assert sum(t.startswith("VehicleSpot.") for t in s["tags"]) == 1 and s["tags"][0] == mod
         assert s["name"].startswith("DO_Spot_")
     for s in ground:
@@ -92,6 +96,9 @@ def test_scooter_shelter_on_the_lot(park):
     x0, y0, x1, y1 = L._box(sh["footprint"]); assert (x0, x1, y1) == pytest.approx((-104.5, -95.5, 55.0)) and y0 > 51.0
     sc = [s for s in park["spots"] if s["pose"] == "Parked"]; assert len(sc) == 5
     assert len({VS.tag_value(s["tags"], "Color") for s in sc}) == 5
+    c2 = {VS.tag_value(s["tags"], "Id"): VS.tag_value(s["tags"], "Color2") for s in sc}   # Ben 2026-12-19: purple got red details
+    assert all(VS.tag_value(s["tags"], "Color3") is None for s in sc)   # shell left to the scooter (user 2026-12-19: bays may vary)
+    assert c2 == {"Shelter1": None, "Shelter2": None, "Shelter3": None, "Shelter4": "#1E1E24", "Shelter5": "#D4A017"}
     assert sorted(VS.tag_value(s["tags"], "Id") for s in sc) == ["Shelter%d" % k for k in range(1, 6)]
     for s in sc:
         x, y, z, roll, pitch, yaw = s["at"]
@@ -111,7 +118,7 @@ def test_rack_on_the_snack_bar_wall(park):
     xs = [x - ter["x"] for x, _ in foot]
     assert min(xs) > bx0 + 0.2 and max(xs) < bx0 + 2.8 - 0.3                        # between the corner and the shutter's box
     for s in park["spots"]:
-        if s["pose"] == "Rack":
+        if s["pose"] == "Rack" and s["tags"][0] == "VehicleSpot.DeadSk8":
             assert s["at"][1] < wall_y and s["at"][2] == pytest.approx(E.UPPER_Z + FX.RACK_CENTRE_Z)
 
 
@@ -155,5 +162,5 @@ def test_no_vehicle_mod_in_the_map_scripts():
     """The map names vehicle mods only in tags (VehicleSpot.<ModId>): no /Game/Mod/ path of another mod anywhere in its scripts."""
     for f in glob.glob(os.path.join(SCRIPTS, "*.py")) + glob.glob(os.path.join(SCRIPTS, "*.sh")):
         src = open(f).read()
-        for mod in ("DeadSk8", "JodisScoot"):
+        for mod in ("DeadSk8", "JodisScoot", "DeadBMX", "DeadInline"):
             assert "/Game/Mod/" + mod not in src or f.endswith("build.sh"), f

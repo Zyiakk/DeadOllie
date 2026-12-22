@@ -400,8 +400,8 @@ def test_concrete_motifs_stay_off_wood():
 def test_graffiti_variety():
     """2026-12-16 (user: two DEAD tags in one view): 65 graffiti motifs on eight atlases (50 + the user's slogans and doodles), wide pieces among them; on the walls the same
     word or symbol (ThrowDead and TagDead are one) never twice within GRAFFITI_REPEAT_M, different ones may stand side by side."""
-    g = [m for m, v in MAT.DECALS.items() if v[0].startswith("Graffiti")]
-    assert len(g) == 65 and set(g) <= set(D.WALL_MOTIFS) and sum(m.startswith("Piece") for m in g) >= 6
+    g = [m for m, v in MAT.DECALS.items() if v[0].startswith("Graffiti") and m not in D.SPOT_MOTIFS]
+    assert len(g) + len(D.PINNED) == 65 and set(g) <= set(D.WALL_MOTIFS)          # (2026-12-21: the Sun pinned, decay_layout.PINNED) and sum(m.startswith("Piece") for m in g) >= 6
     assert all(MAT.DECALS[m][2][0] >= 7.0 for m in g if m.startswith("Piece"))
     _, (world, props, weeds, decals) = _placed()
     gr = [d for d in D.wall_decals(world) if d["motif"] in g]

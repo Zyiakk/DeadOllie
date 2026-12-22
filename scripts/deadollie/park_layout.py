@@ -13,6 +13,8 @@ MARGIN_M = 1.0       # free space between two pieces
 BORDER_M = 2.0       # pieces, lines and landings stay this far inside the map border
 DECAY_DEFAULT = 0.5  # how worn a piece looks (vertex colour B, materials.SURFACE_HLSL): 0 new, 0.5 the park's normal, 1 twice that
 WALL_CLEAR_M = 1.0   # no other piece this close to a wallride face (spec: smooth, no ledge or overhang within 1 m)
+SPOT_LEVEL_M = 1.0   # a landing this far below a standing spot's floor does not count against its clear zone (2026-12-21: the scooter
+                     # plinth beside the stairs; the vehicle's own footprint stays out of every landing at any level)
 
 
 
@@ -95,34 +97,41 @@ def floor_at(park, x, y):
 def spot_problems(park):
     """Vehicle spots and racks (vehicle_spots, schema v1): tags by the schema, unique names and Ids; a rack's zone in front of it
     (FILL_CLEAR_M out to the sides and into the room, the wall behind shields the rest) and a lying board grown by FILL_CLEAR_M keep
-    off every line and landing; lying boards have a floor and stand on no other piece."""
+    off every line and landing (a landing more than SPOT_LEVEL_M below a standing spot's floor only against the vehicle's own quad);
+    lying boards have a floor and stand on no other piece."""
     msgs = []; solid = [p for p in park["pieces"] if p["kind"] not in E.OUTSIDE]
     names = [s["name"] for s in park["spots"]]; ids = [VS.tag_value(s["tags"], "Id") for s in park["spots"]]
     msgs += ["duplicate spot name %s" % n for n in sorted(set(names)) if names.count(n) > 1]
     msgs += ["duplicate spot Id %s" % i for i in sorted(set(i for i in ids if i)) if ids.count(i) > 1]
-    zones = [("rack on %s" % r["host"], r["zone"]) for r in park["racks"]]
+    zones = [("rack on %s" % r["host"], r["zone"], None, None) for r in park["racks"]]       # (name, zone, floor, own quad)
     for s in park["spots"]:
         msgs += ["%s: %s" % (s["name"], m) for m in VS.tag_problems(s["tags"])]
         if s["pose"] != "Rack":
             x, y, z, _, _, yaw = s["at"]
             if s.get("floor") is None: msgs.append("%s: no floor under it" % s["name"]); continue
             if not 0.0 < z - s["floor"] <= VS.GROUND_MAX_M: msgs.append("%s: %.2f m over its floor" % (s["name"], z - s["floor"]))
-            zones.append((s["name"], VS.board_quad(x, y, yaw, FX.FILL_CLEAR_M)))
-            q = VS.board_quad(x, y, yaw)
+            q = VS.board_quad(x, y, yaw); zones.append((s["name"], VS.board_quad(x, y, yaw, FX.FILL_CLEAR_M), s["floor"], q))
             for b in solid:
                 if b["kind"] not in E.SCENERY and floor_at({"pieces": [b]}, x, y) != s["floor"] and overlap(q, b["footprint"]):
                     msgs.append("%s lies on %s" % (s["name"], b["id"]))
     B = park["bounds_half_m"] - BORDER_M
     for r in park["racks"]:
         if not all(abs(px) <= B and abs(py) <= B for px, py in r["foot"]): msgs.append("rack on %s outside the border" % r["host"])
-    for name, zone in zones:
+    for name, zone, fz, own in zones:
         zb = _box(zone)
         for b in solid:
-            if any(overlap(zone, q) for q in b["landings"] + b.get("deck_landings", [])):
+            if any(overlap(zone, q) and not _landing_below(park, q, fz, own) for q in b["landings"] + b.get("deck_landings", [])):
                 msgs.append("%s in a landing of %s" % (name, b["id"]))
             if any(_boxes_meet(zb, _box(l["pts"])) and any(_inside(pt, zone) for pt in _samples(l["pts"])) for l in b["lines"]):
                 msgs.append("%s within %.1f m of a line of %s" % (name, FX.FILL_CLEAR_M, b["id"]))
     return msgs
+
+
+def _landing_below(park, land, floor, own):
+    """True when the landing lies more than SPOT_LEVEL_M below a standing spot's floor and the vehicle's own quad stays out of it."""
+    if floor is None or overlap(own, land): return False
+    cx, cy = sum(px for px, _ in land) / len(land), sum(py for _, py in land) / len(land); lz = floor_at(park, cx, cy)
+    return lz is not None and floor - lz > SPOT_LEVEL_M
 
 
 def _grown(quad, m):
